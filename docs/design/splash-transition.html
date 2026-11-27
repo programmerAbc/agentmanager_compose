@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgentManager Compose — 启动页共享元素转场原型</title>
+<style>
+  :root {
+    --bg: #000000;
+    --glass-sidebar: rgba(6, 7, 11, 0.74);
+    --glass-topbar: rgba(6, 7, 11, 0.42);
+    --glass-card: rgba(0, 0, 0, 0.34);
+    --border-top: rgba(255, 255, 255, 0.22);
+    --border-subtle: rgba(255, 255, 255, 0.12);
+    --text: #f0f0f4;
+    --text-muted: #9a9aa6;
+    --primary-container: #2a2a32;
+    --accent: #ffffff;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #000;
+    color: var(--text);
+    font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    user-select: none;
+  }
+
+  /* 模拟桌面窗口容器 */
+  .stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: #000;
+  }
+
+  /* Gemini 常驻吸顶四色天鹅绒极光 Canvas */
+  #aurora-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+  }
+
+  /* ===== 主界面（在转场第 5 阶段从左上角 Logo 处极光羽化圆形展开揭幕） ===== */
+  .workspace {
+    position: relative;
+    z-index: 20;
+    display: flex;
+    width: 100%;
+    height: 100%;
+    padding: 10px;
+    gap: 10px;
+    opacity: 0;
+    will-change: mask-image, -webkit-mask-image, opacity;
+  }
+  .workspace.revealed {
+    opacity: 1;
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
+  }
+
+  /* 极光光晕波前 Canvas（叠加在揭幕边缘） */
+  #reveal-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 28;
+    pointer-events: none;
+  }
+
+  .glass {
+    border-radius: 20px;
+    border: 1px solid var(--border-subtle);
+    box-shadow: inset 0 1px 0 var(--border-top);
+  }
+
+  /* 左侧栏 */
+  .sidebar {
+    width: 272px;
+    flex-shrink: 0;
+    background: var(--glass-sidebar);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* 目标位置：主界面左上角 Logo */
+  .sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 14px;
+    height: 44px;
+  }
+  .sidebar-brand.hidden-for-flight .brand-icon-target,
+  .sidebar-brand.hidden-for-flight .brand-title-target {
+    opacity: 0;
+  }
+  .brand-icon-target {
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+    background: var(--primary-container);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .brand-title-target {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+    flex: 1;
+  }
+  .version-pill {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: rgba(255,255,255,0.08);
+    padding: 3px 8px;
+    border-radius: 999px;
+    opacity: 0;
+    transform: translateX(-6px);
+    transition: opacity 0.4s ease 0.25s, transform 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.25s;
+  }
+  .workspace.visible .version-pill {
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  .fab-btn {
+    height: 48px;
+    border-radius: 18px;
+    background: var(--primary-container);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+  }
+  .search-box {
+    height: 42px;
+    border-radius: 21px;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+  .group-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    padding: 6px 10px 2px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .project-item {
+    border-radius: 18px;
+    background: rgba(255,255,255,0.09);
+    padding: 11px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .project-pill-bar {
+    width: 3.5px;
+    height: 22px;
+    border-radius: 99px;
+    background: #fff;
+  }
+  .project-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid #fff;
+  }
+  .project-name { font-size: 14.5px; font-weight: 700; }
+  .project-path { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .sidebar-footer {
+    margin-top: auto;
+    border-top: 1px solid var(--border-subtle);
+    padding-top: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+    color: var(--text-muted);
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  /* 中间工作区 */
+  .main-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .topbar {
+    height: 64px;
+    background: var(--glass-topbar);
+    padding: 0 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .topbar-title { font-size: 17px; font-weight: 700; }
+  .topbar-sub { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+  .topbar-actions { display: flex; gap: 8px; align-items: center; }
+  .chip {
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 14px;
+    background: rgba(255,255,255,0.09);
+    display: flex;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .workspace-body {
+    flex: 1;
+    display: flex;
+    gap: 10px;
+    min-height: 0;
+  }
+  .terminal-card {
+    flex: 1;
+    background: var(--glass-card);
+    padding: 20px 24px;
+    font-family: "Maple Mono NL NF CN", "Cascadia Mono", Consolas, monospace;
+    font-size: 14px;
+    line-height: 1.65;
+    color: #d8dee9;
+  }
+  .git-panel {
+    width: 310px;
+    background: var(--glass-sidebar);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  /* ===== 启动页覆盖层与共享元素 ===== */
+  .splash-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    background: radial-gradient(circle at 50% 45%, rgba(16, 18, 28, 0.25), rgba(0, 0, 0, 0.65));
+    pointer-events: none;
+    opacity: 1;
+    transition: opacity 0.55s cubic-bezier(0.2, 0, 0, 1);
+  }
+  .splash-backdrop.fade-out {
+    opacity: 0;
+  }
+
+  /* 共享元素飞行容器（固定在视口坐标，从中心精准飞到左侧栏左上角） */
+  .hero-logo-flight {
+    position: fixed;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+
+  .hero-squircle {
+    width: 68px;
+    height: 68px;
+    border-radius: 22px;
+    background: #2b2c36;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    box-shadow: 0 12px 42px rgba(46, 107, 255, 0.25), inset 0 1px 0 rgba(255,255,255,0.3);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    will-change: width, height, border-radius, box-shadow;
+  }
+  .hero-squircle svg {
+    width: 36px;
+    height: 36px;
+  }
+
+  .hero-title {
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: -0.6px;
+    color: #fff;
+    white-space: nowrap;
+    text-shadow: 0 4px 24px rgba(0,0,0,0.45);
+  }
+
+  /* 启动页进度条区域（位于屏幕中心下方，Act 2 淡入，Act 4 淡出） */
+  .splash-progress-wrap {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, 38px);
+    z-index: 25;
+    width: 280px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+  .progress-track {
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.12);
+    overflow: hidden;
+  }
+  .progress-fill {
+    width: 0%;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #2E6BFF, #14B866, #E5A93B, #D94660);
+    box-shadow: 0 0 14px rgba(46, 107, 255, 0.55);
+  }
+  .progress-status {
+    font-size: 13px;
+    color: var(--text-muted);
+    letter-spacing: 0.2px;
+  }
+
+  /* 演示控制栏（底部悬浮，方便审阅各阶段节奏） */
+  .demo-controls {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(18, 19, 26, 0.88);
+    border: 1px solid rgba(255,255,255,0.18);
+    backdrop-filter: blur(16px);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+  }
+  .demo-btn {
+    border: none;
+    background: #ffffff;
+    color: #111;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 7px 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+  }
+  .demo-btn:hover { opacity: 0.9; }
+  .demo-btn:active { transform: scale(0.95); }
+  .demo-btn.secondary {
+    background: rgba(255,255,255,0.12);
+    color: #fff;
+    font-weight: 600;
+  }
+  .phase-pills {
+    display: flex;
+    gap: 6px;
+    margin-left: 6px;
+  }
+  .phase-pill {
+    font-size: 11.5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    color: #8f92a3;
+    background: rgba(255,255,255,0.05);
+    transition: all 0.25s ease;
+  }
+  .phase-pill.active {
+    color: #fff;
+    background: rgba(46, 107, 255, 0.35);
+    box-shadow: inset 0 0 0 1px rgba(100, 150, 255, 0.6);
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <canvas id="aurora-canvas"></canvas>
+
+  <!-- 模拟 AgentManager Compose 主界面 -->
+  <div class="workspace" id="workspace">
+    <aside class="sidebar glass">
+      <div class="sidebar-brand hidden-for-flight" id="target-brand">
+        <div class="brand-icon-target" id="target-icon">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+            <path d="M5 7L11 12L5 17" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M13 17H19" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <span class="brand-title-target" id="target-title">AgentManager</span>
+        <span class="version-pill">v1.9.2</span>
+      </div>
+
+      <div class="fab-btn">+ 添加项目</div>
+      <div class="search-box">搜索项目 (Ctrl+Shift+F)</div>
+      <div class="group-label"><span>项目</span><span>⌄</span></div>
+      <div class="project-item">
+        <div class="project-pill-bar"></div>
+        <div class="project-dot"></div>
+        <div>
+          <div class="project-name">Playground</div>
+          <div class="project-path">C:\…\Desktop\Playground</div>
+        </div>
+      </div>
+      <div class="sidebar-footer">
+        <span>⚙ 设置</span>
+        <span style="font-size:11px;opacity:.7">Ctrl+,</span>
+      </div>
+    </aside>
+
+    <main class="main-col">
+      <header class="topbar glass">
+        <div>
+          <div class="topbar-title">Playground</div>
+          <div class="topbar-sub">C:\Users\windowspcuser\Desktop\Playground</div>
+        </div>
+        <div class="topbar-actions">
+          <div class="chip">启动 Claude</div>
+          <div class="chip">启动 Codex</div>
+          <div class="chip">启动 AGY</div>
+          <div class="chip">仓库</div>
+        </div>
+      </header>
+
+      <div class="workspace-body">
+        <section class="terminal-card glass">
+          <div style="color:#61afef">PS C:\Users\windowspcuser\Desktop\Playground&gt;</div>
+          <div style="color:#98c379;margin-top:8px">✓ libghostty-vt 1.0.2 + OpenConsole ConPTY + Skia GPU 已就绪</div>
+          <div style="color:#7d8798;margin-top:6px">共享元素转场演示：点击底部「重播动画」或切换「0.5x 慢放」仔细观察每一步节奏。</div>
+        </section>
+        <aside class="git-panel glass">
+          <div style="font-size:15px;font-weight:700">Git 仓库</div>
+          <div class="search-box" style="height:36px">筛选仓库或分支…</div>
+          <div style="margin:auto;font-size:13px;color:var(--text-muted)">根目录及第一层子目录中未发现 Git 仓库</div>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <!-- 启动页背景遮罩 -->
+  <div class="splash-backdrop" id="splash-backdrop"></div>
+
+  <!-- 共享元素飞行 Logo -->
+  <div class="hero-logo-flight" id="hero-logo">
+    <div class="hero-squircle" id="hero-squircle">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M5 7L11 12L5 17" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M13 17H19" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <span class="hero-title" id="hero-title">AgentManager</span>
+  </div>
+
+  <!-- 启动页进度条 -->
+  <div class="splash-progress-wrap" id="progress-wrap">
+    <div class="progress-track">
+      <div class="progress-fill" id="progress-fill"></div>
+    </div>
+    <div class="progress-status" id="progress-status">正在唤醒终端内核…</div>
+  </div>
+
+  <!-- 极光光晕圆形揭幕波前层 -->
+  <canvas id="reveal-canvas"></canvas>
+
+  <!-- 底部审阅控制条 -->
+  <div class="demo-controls">
+    <button class="demo-btn" id="btn-replay">↻ 重播动画</button>
+    <button class="demo-btn secondary" id="btn-speed">1.0x 原速</button>
+    <div class="phase-pills">
+      <span class="phase-pill" data-phase="1">1. Logo 淡入</span>
+      <span class="phase-pill" data-phase="2">2. 上抬 + 进度条</span>
+      <span class="phase-pill" data-phase="3">3. 预热加载</span>
+      <span class="phase-pill" data-phase="4">4. 一气呵成飞入</span>
+      <span class="phase-pill" data-phase="5">5. 蓄力微振爆发</span>
+      <span class="phase-pill" data-phase="6">6. 极光涟漪揭幕</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ===== 1. Gemini 吸顶四色天鹅绒极光渲染 =====
+  const canvas = document.getElementById('aurora-canvas');
+  const ctx = canvas.getContext('2d');
+  const revealCanvas = document.getElementById('reveal-canvas');
+  const rctx = revealCanvas.getContext('2d');
+  function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    revealCanvas.width = window.innerWidth;
+    revealCanvas.height = window.innerHeight;
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  const palette = [
+    [20, 88, 255],   // 钴蓝
+    [12, 158, 62],   // 翠绿
+    [218, 152, 12],  // 琥珀金
+    [198, 52, 96],   // 珊瑚紫红
+  ];
+  function sampleGemini(phase) {
+    const p = ((phase % 1) + 1) % 1 * 4;
+    const i = Math.floor(p) % 4;
+    const j = (i + 1) % 4;
+    const t = p - Math.floor(p);
+    const s = t * t * (3 - 2 * t);
+    return [
+      Math.round(palette[i][0] + (palette[j][0] - palette[i][0]) * s),
+      Math.round(palette[i][1] + (palette[j][1] - palette[i][1]) * s),
+      Math.round(palette[i][2] + (palette[j][2] - palette[i][2]) * s),
+    ];
+  }
+
+  let auroraStart = performance.now();
+  function drawAurora(now) {
+    const t = (now - auroraStart) / 1000;
+    const w = canvas.width, h = canvas.height;
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, w, h);
+
+    const [r1, g1, b1] = sampleGemini(t * 0.085);
+    const [r2, g2, b2] = sampleGemini(t * 0.085 + 0.14);
+
+    const cx1 = w * (0.48 + 0.12 * Math.sin(t * 0.26));
+    const cy1 = h * 0.02;
+    const grad1 = ctx.createRadialGradient(cx1, cy1, 0, cx1, cy1, Math.max(w, h) * 0.52);
+    grad1.addColorStop(0, `rgba(${r1},${g1},${b1},0.46)`);
+    grad1.addColorStop(0.55, `rgba(${r1},${g1},${b1},0.14)`);
+    grad1.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad1;
+    ctx.fillRect(0, 0, w, h);
+
+    const cx2 = w * (0.70 + 0.10 * Math.cos(t * 0.22));
+    const cy2 = h * 0.10;
+    const grad2 = ctx.createRadialGradient(cx2, cy2, 0, cx2, cy2, Math.max(w, h) * 0.42);
+    grad2.addColorStop(0, `rgba(${r2},${g2},${b2},0.28)`);
+    grad2.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad2;
+    ctx.fillRect(0, 0, w, h);
+
+    requestAnimationFrame(drawAurora);
+  }
+  requestAnimationFrame(drawAurora);
+
+  // ===== 2. 五幕编排共享元素转场动画引擎 =====
+  const heroLogo = document.getElementById('hero-logo');
+  const heroSquircle = document.getElementById('hero-squircle');
+  const heroTitle = document.getElementById('hero-title');
+  const progressWrap = document.getElementById('progress-wrap');
+  const progressFill = document.getElementById('progress-fill');
+  const progressStatus = document.getElementById('progress-status');
+  const splashBackdrop = document.getElementById('splash-backdrop');
+  const workspace = document.getElementById('workspace');
+  const targetBrand = document.getElementById('target-brand');
+  const targetIcon = document.getElementById('target-icon');
+  const phasePills = [...document.querySelectorAll('.phase-pill')];
+
+  let speedScale = 1.0;
+  let animToken = 0;
+
+  function setPhase(num) {
+    phasePills.forEach(p => p.classList.toggle('active', Number(p.dataset.phase) === num));
+  }
+
+  // MD3 Expressive 缓动函数
+  function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+  function easeInOutCubic(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+  function easeOutQuint(t) { return 1 - Math.pow(1 - t, 5); }
+  function easeInOutQuart(t) { return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2; }
+  function easeInOutSine(t) { return -(Math.cos(Math.PI * t) - 1) / 2; }
+  function easeOutBack(t) {
+    const c1 = 1.35, c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  // 三次贝塞尔曲线求值（用于顺势下沉 → 回旋拐弯 → 飞入左上角）
+  function cubicBezier(p0, p1, p2, p3, t) {
+    const u = 1 - t;
+    return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+  }
+
+  function runTween(durationMs, onUpdate, token) {
+    return new Promise(resolve => {
+      const scaled = durationMs / speedScale;
+      const start = performance.now();
+      function frame(now) {
+        if (token !== animToken) return resolve(false);
+        const raw = Math.min(1, (now - start) / scaled);
+        onUpdate(raw);
+        if (raw < 1) requestAnimationFrame(frame);
+        else resolve(true);
+      }
+      requestAnimationFrame(frame);
+    });
+  }
+
+  function sleep(ms, token) {
+    return new Promise(resolve => {
+      setTimeout(() => resolve(token === animToken), ms / speedScale);
+    });
+  }
+
+  async function playChoreography() {
+    const token = ++animToken;
+
+    // 精准落点坐标（左侧栏左上角 Logo）
+    const endX = 10 + 12 + 8; // 30
+    const endY = 10 + 12 + 7; // 29
+    const revealCenterX = endX + 15; // 目标 30px 图标中心 X
+    const revealCenterY = endY + 15; // 目标 30px 图标中心 Y
+
+    // 重置状态
+    workspace.classList.remove('revealed');
+    workspace.classList.remove('visible');
+    workspace.style.opacity = '0';
+    workspace.style.maskImage = '';
+    workspace.style.webkitMaskImage = '';
+    splashBackdrop.classList.remove('fade-out');
+    targetBrand.classList.add('hidden-for-flight');
+    rctx.clearRect(0, 0, revealCanvas.width, revealCanvas.height);
+
+    // 计算中心起点坐标
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    heroSquircle.style.width = '68px';
+    heroSquircle.style.height = '68px';
+    heroSquircle.style.borderRadius = '22px';
+    heroSquircle.style.transform = '';
+    heroSquircle.style.boxShadow = '0 12px 42px rgba(46, 107, 255, 0.25), inset 0 1px 0 rgba(255,255,255,0.3)';
+    heroSquircle.querySelector('svg').style.width = '36px';
+    heroSquircle.querySelector('svg').style.height = '36px';
+    heroTitle.style.fontSize = '30px';
+    heroLogo.style.gap = '16px';
+    heroLogo.style.opacity = '0';
+
+    const heroRect = heroLogo.getBoundingClientRect();
+    const startX = (vw - heroRect.width) / 2;
+    const startY = (vh - heroRect.height) / 2;
+
+    heroLogo.style.left = '0px';
+    heroLogo.style.top = '0px';
+    heroLogo.style.transform = `translate3d(${startX}px, ${startY}px, 0) scale(0.88)`;
+
+    progressWrap.style.opacity = '0';
+    progressWrap.style.transform = 'translate(-50%, 54px)';
+    progressFill.style.width = '0%';
+    progressStatus.textContent = '正在唤醒终端内核…';
+
+    // === Act 1: 单独淡入 Logo ===
+    setPhase(1);
+    if (!await runTween(640, raw => {
+      const e = easeOutCubic(raw);
+      const s = lerp(0.88, 1.0, easeOutBack(raw));
+      heroLogo.style.opacity = String(e);
+      heroLogo.style.transform = `translate3d(${startX}px, ${startY}px, 0) scale(${s})`;
+    }, token)) return;
+
+    if (!await sleep(220, token)) return;
+
+    // === Act 2: Logo 微微上抬，同时进度条淡入 ===
+    setPhase(2);
+    const liftY = startY - 28;
+    if (!await runTween(580, raw => {
+      const e = easeOutCubic(raw);
+      const curY = lerp(startY, liftY, e);
+      heroLogo.style.transform = `translate3d(${startX}px, ${curY}px, 0) scale(1)`;
+      progressWrap.style.opacity = String(e);
+      progressWrap.style.transform = `translate(-50%, ${lerp(56, 36, e)}px)`;
+    }, token)) return;
+
+    // === Act 3: 进度条走完 ===
+    setPhase(3);
+    if (!await runTween(1450, raw => {
+      const e = easeInOutQuart(raw);
+      progressFill.style.width = `${(e * 100).toFixed(1)}%`;
+      if (raw < 0.35) progressStatus.textContent = '正在唤醒终端内核…';
+      else if (raw < 0.72) progressStatus.textContent = '正在预热 Skia GPU 渲染管线…';
+      else if (raw < 0.95) progressStatus.textContent = '正在加载本机编程字体…';
+      else progressStatus.textContent = '就绪';
+    }, token)) return;
+
+    if (!await sleep(160, token)) return;
+
+    // === Act 4: 一气呵成！进度条同步淡出，Logo 直接从上抬位向下俯冲兜弧、零停顿回旋飞入左上角 ===
+    setPhase(4);
+    const p1x = startX + 24;
+    const p1y = liftY + 235;
+    const p2x = Math.max(6, endX - 42);
+    const p2y = liftY + 165;
+
+    if (!await runTween(1280, raw => {
+      // 进度条在前 26% 顺滑消隐下沉，与 Logo 下坠完全同步
+      const progFade = Math.min(1, raw / 0.26);
+      progressWrap.style.opacity = String(1 - easeOutCubic(progFade));
+      progressWrap.style.transform = `translate(-50%, ${lerp(36, 56, easeOutCubic(progFade))}px)`;
+
+      // 全程一条平滑曲线，无任何顿挫
+      const e = easeInOutCubic(raw);
+      const curX = cubicBezier(startX, p1x, p2x, endX, e);
+      const curY = cubicBezier(liftY, p1y, p2y, endY, e);
+
+      // 尺寸与形态在回旋上升段（e: 0.22 -> 1.0）连续形变为左上角 Logo
+      const morphT = easeInOutSine(Math.max(0, (e - 0.22) / 0.78));
+      const iconSize = lerp(68, 30, morphT);
+      const svgSize  = lerp(36, 17, morphT);
+      const radius   = lerp(22, 10, morphT);
+      const fontSize = lerp(30, 16, morphT);
+      const gap      = lerp(16, 10, morphT);
+      // 下坠微前倾 → 回旋甩起微倾 → 落地回正
+      const tilt = Math.sin(e * Math.PI) * -6.0;
+
+      heroSquircle.style.width = `${iconSize}px`;
+      heroSquircle.style.height = `${iconSize}px`;
+      heroSquircle.style.borderRadius = `${radius}px`;
+      heroSquircle.style.boxShadow = `0 ${lerp(12, 0, morphT)}px ${lerp(42, 0, morphT)}px rgba(46,107,255,${lerp(0.28, 0, morphT)})`;
+      heroSquircle.querySelector('svg').style.width = `${svgSize}px`;
+      heroSquircle.querySelector('svg').style.height = `${svgSize}px`;
+      heroTitle.style.fontSize = `${fontSize}px`;
+      heroLogo.style.gap = `${gap}px`;
+      heroLogo.style.transform = `translate3d(${curX}px, ${curY}px, 0) rotate(${tilt.toFixed(2)}deg)`;
+    }, token)) return;
+
+    // === Act 5: 落位蓄力微振（压缩 + 轻颤 + 聚能辉光 → 弹性爆发挣开） ===
+    setPhase(5);
+    // 1) 压缩聚能微振（280ms）：Logo 缩紧蓄力并轻微高频抖动，周围聚起一圈光晕
+    if (!await runTween(280, raw => {
+      const e = easeInOutSine(raw);
+      const sq = lerp(1.0, 0.82, e);
+      // 阻尼微振：左右/上下轻微颤动 + 极微旋转
+      const vibX = Math.sin(raw * Math.PI * 7.5) * 1.8 * Math.sin(raw * Math.PI);
+      const vibY = Math.cos(raw * Math.PI * 6.5) * 1.4 * Math.sin(raw * Math.PI);
+      const vibRot = Math.sin(raw * Math.PI * 7.0) * 3.5 * Math.sin(raw * Math.PI);
+
+      heroSquircle.style.transform = `scale(${sq.toFixed(3)}) rotate(${vibRot.toFixed(2)}deg)`;
+      heroSquircle.style.boxShadow = `0 0 ${(e * 28).toFixed(1)}px rgba(46, 140, 255, ${(e * 0.85).toFixed(3)}), inset 0 0 ${(e * 12).toFixed(1)}px rgba(255,255,255,${(e * 0.5).toFixed(3)})`;
+      heroLogo.style.transform = `translate3d(${(endX + vibX).toFixed(2)}px, ${(endY + vibY).toFixed(2)}px, 0)`;
+
+      // 聚能微光点提前在 Logo 圆心聚拢
+      const cw = revealCanvas.width, ch = revealCanvas.height;
+      rctx.clearRect(0, 0, cw, ch);
+      const chargeR = lerp(46, 20, e);
+      const cg = rctx.createRadialGradient(revealCenterX, revealCenterY, 0, revealCenterX, revealCenterY, chargeR);
+      cg.addColorStop(0, `rgba(120, 190, 255, ${(e * 0.65).toFixed(3)})`);
+      cg.addColorStop(0.6, `rgba(155, 81, 255, ${(e * 0.30).toFixed(3)})`);
+      cg.addColorStop(1, 'rgba(0,0,0,0)');
+      rctx.fillStyle = cg;
+      rctx.fillRect(0, 0, cw, ch);
+    }, token)) return;
+
+    // 2) 瞬间挣开弹射（140ms）：从 0.82 爆发弹到 1.22，同时立刻引爆极光涟漪揭幕！
+    setPhase(6);
+    workspace.classList.add('visible');
+    workspace.style.opacity = '1';
+    splashBackdrop.classList.add('fade-out');
+
+    const maxRadius = Math.hypot(vw - revealCenterX, vh - revealCenterY) + 340;
+    let handoffDone = false;
+
+    // === Act 6: Logo 弹性回正 + 宽幅四色极光涟漪圆形揭幕 ===
+    if (!await runTween(1380, raw => {
+      // 前 22% 让 Logo 完成 0.82 -> 1.24 -> 1.0 的弹性挣开回正，然后无缝交接给真实 Logo
+      if (!handoffDone) {
+        if (raw < 0.22) {
+          const pt = raw / 0.22;
+          const popScale = pt < 0.45
+            ? lerp(0.82, 1.24, easeOutCubic(pt / 0.45))
+            : lerp(1.24, 1.0, easeOutCubic((pt - 0.45) / 0.55));
+          heroSquircle.style.transform = `scale(${popScale.toFixed(3)})`;
+          heroSquircle.style.boxShadow = `0 0 ${(Math.max(0, 1 - pt) * 32).toFixed(1)}px rgba(100, 200, 255, ${(Math.max(0, 1 - pt) * 0.9).toFixed(3)})`;
+          heroLogo.style.transform = `translate3d(${endX}px, ${endY}px, 0)`;
+        } else {
+          handoffDone = true;
+          heroSquircle.style.transform = '';
+          targetBrand.classList.remove('hidden-for-flight');
+          heroLogo.style.opacity = '0';
+        }
+      }
+      const e = easeOutQuint(raw);
+      const r = lerp(32, maxRadius, e);
+      // 1. 宽幅柔边羽化圆形遮罩（边缘自带 110px -> 320px 极光柔雾过渡）
+      const feather = lerp(110, 320, Math.min(1, raw * 1.35));
+      const innerR = Math.max(0, r - feather);
+      const maskExpr = `radial-gradient(circle at ${revealCenterX}px ${revealCenterY}px, #000 ${innerR.toFixed(1)}px, rgba(0,0,0,0.68) ${(innerR + feather * 0.48).toFixed(1)}px, transparent ${r.toFixed(1)}px)`;
+      workspace.style.maskImage = maskExpr;
+      workspace.style.webkitMaskImage = maskExpr;
+
+      // 2. 在揭幕波前绘制宽幅四色 Gemini 极光光晕潮汐
+      const cw = revealCanvas.width, ch = revealCanvas.height;
+      rctx.clearRect(0, 0, cw, ch);
+      const alpha = Math.sin(Math.min(1, raw) * Math.PI) * 0.95 * (1 - raw * 0.28);
+      if (alpha > 0.005) {
+        rctx.save();
+        rctx.globalCompositeOperation = 'lighter';
+
+        // 超宽极光光晕波带（140px -> 380px）
+        const bandWidth = lerp(140, 380, e);
+        const rInner = Math.max(0, r - bandWidth * 0.78);
+        const rOuter = r + bandWidth * 0.42;
+        const radGrad = rctx.createRadialGradient(
+          revealCenterX, revealCenterY, rInner,
+          revealCenterX, revealCenterY, rOuter
+        );
+        radGrad.addColorStop(0.00, 'rgba(46, 107, 255, 0)');
+        radGrad.addColorStop(0.24, `rgba(155, 81, 255, ${(alpha * 0.26).toFixed(3)})`);
+        radGrad.addColorStop(0.48, `rgba(46, 140, 255, ${(alpha * 0.50).toFixed(3)})`);
+        radGrad.addColorStop(0.68, `rgba(27, 216, 232, ${(alpha * 0.42).toFixed(3)})`);
+        radGrad.addColorStop(0.84, `rgba(255, 190, 90, ${(alpha * 0.18).toFixed(3)})`);
+        radGrad.addColorStop(1.00, 'rgba(0, 0, 0, 0)');
+        rctx.fillStyle = radGrad;
+        rctx.fillRect(0, 0, cw, ch);
+
+        // 宽幅柔焦四色流转极光环（像极光幕布扫过全屏）
+        const conic = rctx.createConicGradient(raw * 2.4, revealCenterX, revealCenterY);
+        conic.addColorStop(0.00, `rgba(46, 107, 255, ${(alpha * 0.72).toFixed(3)})`);
+        conic.addColorStop(0.25, `rgba(20, 184, 102, ${(alpha * 0.66).toFixed(3)})`);
+        conic.addColorStop(0.50, `rgba(229, 169, 59, ${(alpha * 0.62).toFixed(3)})`);
+        conic.addColorStop(0.75, `rgba(217, 70, 96, ${(alpha * 0.68).toFixed(3)})`);
+        conic.addColorStop(1.00, `rgba(46, 107, 255, ${(alpha * 0.72).toFixed(3)})`);
+
+        rctx.filter = 'blur(26px)';
+        rctx.strokeStyle = conic;
+        rctx.lineWidth = lerp(34, 96, e);
+        rctx.beginPath();
+        rctx.arc(revealCenterX, revealCenterY, Math.max(1, r - feather * 0.34), 0, Math.PI * 2);
+        rctx.stroke();
+
+        // 柔和的中心亮带（不再是细硬线，而是 10px 柔光雾带）
+        rctx.filter = 'blur(6px)';
+        rctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 0.32).toFixed(3)})`;
+        rctx.lineWidth = lerp(6, 14, e);
+        rctx.beginPath();
+        rctx.arc(revealCenterX, revealCenterY, Math.max(1, r - feather * 0.30), 0, Math.PI * 2);
+        rctx.stroke();
+
+        rctx.restore();
+      }
+    }, token)) return;
+
+    workspace.classList.add('revealed');
+    rctx.clearRect(0, 0, revealCanvas.width, revealCanvas.height);
+  }
+
+  document.getElementById('btn-replay').addEventListener('click', playChoreography);
+  document.getElementById('btn-speed').addEventListener('click', (e) => {
+    speedScale = speedScale === 1.0 ? 0.5 : 1.0;
+    e.target.textContent = speedScale === 1.0 ? '1.0x 原速' : '0.5x 慢放';
+    playChoreography();
+  });
+
+  // 首次打开自动播放
+  window.addEventListener('load', () => setTimeout(playChoreography, 120));
+</script>
+</body>
+</html>
