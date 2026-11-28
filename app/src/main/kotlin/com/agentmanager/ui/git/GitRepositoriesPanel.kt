@@ -42,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,9 +65,13 @@ fun GitRepositoriesPanel(
     onRefresh: () -> Unit,
     onClose: () -> Unit,
     onCopyBranch: (String) -> Unit,
+    onSearchFocusChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var search by remember { mutableStateOf("") }
+    DisposableEffect(Unit) {
+        onDispose { onSearchFocusChanged(false) }
+    }
 
     val allRepos = snapshot?.repositories.orEmpty()
     val filtered = remember(allRepos, search) {
@@ -167,7 +173,9 @@ fun GitRepositoriesPanel(
                         singleLine = true,
                         textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { onSearchFocusChanged(it.isFocused) },
                     )
                 }
                 if (search.isNotEmpty()) {

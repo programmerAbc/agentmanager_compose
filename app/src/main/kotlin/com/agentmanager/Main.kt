@@ -56,6 +56,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -144,6 +145,8 @@ fun main() {
             mutableStateOf(if (valid) savedId else projects.firstOrNull()?.id)
         }
         var searchQuery by remember { mutableStateOf("") }
+        var isSidebarSearchFocused by remember { mutableStateOf(false) }
+        var isGitSearchFocused by remember { mutableStateOf(false) }
         var terminalStateVersion by remember { mutableIntStateOf(0) }
         var agentStates by remember { mutableStateOf<Map<String, AgentState>>(emptyMap()) }
         val activeList = remember { ActiveList(maxSize = 10) }
@@ -440,6 +443,7 @@ fun main() {
                                     mutableFloatStateOf(settings.sidebarWidth.toFloat())
                                 }
                                 val density = LocalDensity.current.density
+                                val focusManager = LocalFocusManager.current
 
                                 Row(modifier = Modifier.fillMaxSize()) {
                                     // 左侧毛玻璃导航抽屉（layout 阶段读宽，拖拽零重组）
@@ -455,8 +459,12 @@ fun main() {
                                         hasTerminalProjectIds = hasTerminalIds,
                                         agentStates = agentStates,
                                         onSearchQueryChange = { searchQuery = it },
-                                        onSearchEscapeToTerminal = {},
-                                        onSelectProject = { pid -> selectedProjectId = pid },
+                                        onSearchFocusChanged = { isSidebarSearchFocused = it },
+                                        onSearchEscapeToTerminal = { focusManager.clearFocus() },
+                                        onSelectProject = { pid ->
+                                            selectedProjectId = pid
+                                            focusManager.clearFocus()
+                                        },
                                         onAddProject = ::pickAndAddProject,
                                         onToggleGroup = { group ->
                                             updateSettings { cur ->
@@ -598,7 +606,10 @@ fun main() {
                                         )
 
                                         Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                                            val inputBlocked = anyModalOpen || (isNarrowWindow && gitPanelOpen)
+                                            val inputBlocked = anyModalOpen ||
+                                                (isNarrowWindow && gitPanelOpen) ||
+                                                isSidebarSearchFocused ||
+                                                isGitSearchFocused
 
                                             Row(modifier = Modifier.fillMaxSize()) {
                                                 TerminalArea(
@@ -607,7 +618,7 @@ fun main() {
                                                     managedTerminal = selectedProject?.let { terminalManager.get(it.id) },
                                                     hostWindow = hostWindow,
                                                     settings = settings,
-                                                    isTerminalInputEnabled = !inputBlocked && searchQuery.isEmpty(),
+                                                    isTerminalInputEnabled = !inputBlocked,
                                                     onStartTerminal = {
                                                         selectedProject?.let { proj ->
                                                             runCatching { terminalManager.openOrGet(proj, settings) }
@@ -633,6 +644,7 @@ fun main() {
                                                         onRefresh = { gitMonitor.refreshNow() },
                                                         onClose = { updateSettings { it.copy(gitPanelExpanded = false) } },
                                                         onCopyBranch = { branch -> copyToClipboard(branch, "已复制分支：$branch") },
+                                                        onSearchFocusChanged = { isGitSearchFocused = it },
                                                     )
                                                 }
                                             }
@@ -661,6 +673,7 @@ fun main() {
                                                         onRefresh = { gitMonitor.refreshNow() },
                                                         onClose = { updateSettings { it.copy(gitPanelExpanded = false) } },
                                                         onCopyBranch = { branch -> copyToClipboard(branch, "已复制分支：$branch") },
+                                                        onSearchFocusChanged = { isGitSearchFocused = it },
                                                     )
                                                 }
                                             }

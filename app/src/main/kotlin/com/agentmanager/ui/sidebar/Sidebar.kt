@@ -116,6 +116,7 @@ fun Sidebar(
     hasTerminalProjectIds: Set<String>,
     agentStates: Map<String, AgentState>,
     onSearchQueryChange: (String) -> Unit,
+    onSearchFocusChanged: (Boolean) -> Unit = {},
     onSearchEscapeToTerminal: () -> Unit,
     onSelectProject: (String) -> Unit,
     onAddProject: () -> Unit,
@@ -335,7 +336,10 @@ fun Sidebar(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusRequester(searchFocusRequester)
-                                .onFocusChanged { searchFocused = it.isFocused }
+                                .onFocusChanged {
+                                    searchFocused = it.isFocused
+                                    onSearchFocusChanged(it.isFocused)
+                                }
                                 .onPreviewKeyEvent { ev ->
                                     if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                     when (ev.key) {
@@ -354,6 +358,7 @@ fun Sidebar(
                                                 visibleFlatIds.firstOrNull()
                                             }
                                             if (target != null) onSelectProject(target)
+                                            onSearchEscapeToTerminal()
                                             true
                                         }
                                         Key.DirectionDown -> {
