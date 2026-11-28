@@ -2,6 +2,8 @@ package com.winterm.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -22,13 +24,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragData
+import androidx.compose.ui.draganddrop.awtTransferable
+import androidx.compose.ui.draganddrop.dragData
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.skiaCanvas
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -67,11 +76,6 @@ import java.awt.Toolkit
 import java.awt.Window as AwtWindow
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
-import java.awt.dnd.DnDConstants
-import java.awt.dnd.DropTarget
-import java.awt.dnd.DropTargetAdapter
-import java.awt.dnd.DropTargetDragEvent
-import java.awt.dnd.DropTargetDropEvent
 import java.awt.event.KeyEvent as AwtKeyEvent
 import java.io.File
 import java.net.URI
@@ -92,6 +96,7 @@ private val NEWLINE_LF = byteArrayOf(0x0A)
 /**
  * 终端主视图（单 Canvas 直调 Skia 原生渲染 + VSync 节流 + 中文 IME 跟随 + 鼠标上报/选区 + 搜索高亮 + Ctrl+Click URL）。
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Suppress("DEPRECATION")
 @Composable
 fun TerminalView(
@@ -138,6 +143,7 @@ fun TerminalView(
     var lastCanvasSize by remember { mutableStateOf(IntSize.Zero) }
     var lastImeCommitTimeMs by remember { mutableLongStateOf(0L) }
     var hoveredUrl by remember(session) { mutableStateOf<String?>(null) }
+    var isFileDragOver by remember(session) { mutableStateOf(false) }
     var snapshot by remember(session) { mutableStateOf(session.engine.captureViewportSnapshot()) }
 
     val imeHandler = remember(session, textInputService) {
@@ -279,54 +285,53 @@ fun TerminalView(
         }
     }
 
-    // 窗口级文件/文件夹拖拽接入：拖入后自动将绝对路径输入当前活动终端
-    DisposableEffect(hostWindow, session, isInputEnabled) {
-        if (!isInputEnabled || hostWindow == null) {
-            return@DisposableEffect onDispose {}
-        }
-        val listener = object : DropTargetAdapter() {
-            override fun dragEnter(dtde: DropTargetDragEvent) {
-                if (dtde.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
-                    dtde.acceptDrag(DnDConstants.ACTION_COPY)
-                } else {
-                    dtde.rejectDrag()
-                }
+    // Compose Multiplatform 原生文件/文件夹拖拽目标（挂在终端容器上，避免被 SkiaLayer 内部 DropTarget 遮蔽）
+    val fileDropTarget = remember(session, hostWindow, isInputEnabled) {
+        object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) {
+                if (isInputEnabled) isFileDragOver = true
             }
 
-            override fun dragOver(dtde: DropTargetDragEvent) {
-                if (dtde.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
-                    dtde.acceptDrag(DnDConstants.ACTION_COPY)
-                } else {
-                    dtde.rejectDrag()
-                }
+            override fun onExited(event: DragAndDropEvent) {
+                isFileDragOver = false
             }
 
-            override fun drop(dtde: DropTargetDropEvent) {
-                if (!dtde.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
-                    dtde.rejectDrop()
-                    return
-                }
-                try {
-                    dtde.acceptDrop(DnDConstants.ACTION_COPY)
-                    val rawList = dtde.transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>
-                    val files = rawList?.filterIsInstance<File>().orEmpty()
-                    val formatted = FileDropFormatter.formatPaths(files)
-                    if (formatted.isNotEmpty()) {
-                        session.sendPaste(formatted)
-                        hostWindow.toFront()
-                        focusRequester.requestFocus()
+            override fun onEnded(event: DragAndDropEvent) {
+                isFileDragOver = false
+            }
+
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                isFileDragOver = false
+                if (!isInputEnabled) return false
+                val files: List<File> = runCatching {
+                    val transferable = event.awtTransferable
+                    if (transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                        (transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>)
+                            ?.filterIsInstance<File>()
+                            .orEmpty()
+                    } else {
+                        emptyList()
                     }
-                    dtde.dropComplete(true)
-                } catch (_: Exception) {
-                    dtde.dropComplete(false)
+                }.getOrDefault(emptyList()).ifEmpty {
+                    runCatching {
+                        val data = event.dragData()
+                        if (data is DragData.FilesList) {
+                            data.readFiles().map { raw ->
+                                runCatching { File(URI(raw)) }.getOrElse { File(raw) }
+                            }
+                        } else {
+                            emptyList()
+                        }
+                    }.getOrDefault(emptyList())
                 }
-            }
-        }
-        val dropTarget = DropTarget(hostWindow, DnDConstants.ACTION_COPY, listener, true)
-        hostWindow.dropTarget = dropTarget
-        onDispose {
-            if (hostWindow.dropTarget === dropTarget) {
-                hostWindow.dropTarget = null
+                val formatted = FileDropFormatter.formatPaths(files)
+                if (formatted.isEmpty()) return false
+                selectionManager.clear()
+                selectionTick++
+                session.sendPaste(formatted)
+                hostWindow?.toFront()
+                focusRequester.requestFocus()
+                return true
             }
         }
     }
@@ -429,7 +434,30 @@ fun TerminalView(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .dragAndDropTarget(
+                shouldStartDragAndDrop = { event ->
+                    isInputEnabled && runCatching {
+                        event.awtTransferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor) ||
+                            event.dragData() is DragData.FilesList
+                    }.getOrDefault(false)
+                },
+                target = fileDropTarget,
+            )
+            .then(
+                if (isFileDragOver) {
+                    Modifier.border(
+                        width = 2.dp,
+                        color = theme.foreground.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
         Canvas(
             modifier = Modifier
                 .fillMaxSize()

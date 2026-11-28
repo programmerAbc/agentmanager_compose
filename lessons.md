@@ -41,3 +41,13 @@ Porcelain v1 格式依赖每条记录前两个字符精确表达暂存区 (`X`) 
 在 `TerminalView.kt` 与 `KeyEncoder.kt` 中将 `Shift/Ctrl/Alt + Enter` 统一改为发送 `0x0A` (`\n`)。经 `OpenConsole.exe` 实测：Node raw stdin 稳定收到 `0x0a`（Claude Code 换行），PowerShell `Console.ReadKey` / crossterm 稳定收到 `Key=Enter; Char=10; Mod=Control`（PSReadLine / Codex 换行），且不再触发 ConPTY 的 win32-input-mode 吞 Esc 副作用。
 ### Prevention
 涉及 ConPTY 输入序列的改动，必须在 `:winterm-core` 下针对实际内置的 `OpenConsole.exe` 写自动化探测/回归测试（覆盖 `Console.ReadKey` 与 Node raw stdin 两种读端），不可直接照搬系统 `conhost.exe` 的经验。
+
+## Lesson: Compose Multiplatform Desktop 必须使用 Modifier.dragAndDropTarget 而非 JFrame.dropTarget
+### Problem
+将文件从资源管理器拖入终端窗口时无响应，路径未自动输入到光标位置。
+### Root Cause
+`TerminalView.kt` 原本直接把 AWT `DropTarget` 挂在外层 `hostWindow`（`ComposeWindow` / `JFrame`）上，但 Compose Multiplatform 内部 `SkiaLayer` 自己注册了 `DropTarget` 并完整遮蔽了外层 `JFrame`，导致 `hostWindow.dropTarget` 收不到任何拖拽事件。
+### Solution
+改用 Compose Multiplatform 原生 `Modifier.dragAndDropTarget(...)` 挂在 `TerminalView` 根容器上，通过 `event.awtTransferable`（`DataFlavor.javaFileListFlavor`）与 `DragData.FilesList` 读取文件列表，并借助 `FileDropFormatter.formatPaths` 写入当前光标位置，同时提供拖入高亮边框反馈。
+### Prevention
+Compose Multiplatform Desktop 下的文件拖拽统一使用 `Modifier.dragAndDropTarget`，避免直接设置 `JFrame.dropTarget`。
