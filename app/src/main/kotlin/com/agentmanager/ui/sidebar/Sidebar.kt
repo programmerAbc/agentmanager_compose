@@ -2,12 +2,15 @@ package com.agentmanager.ui.sidebar
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,13 +36,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.agentmanager.data.AppPaths
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -440,12 +452,13 @@ fun Sidebar(
                             item(key = "body-active") {
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = !collapsed,
-                                    enter = expandVertically(ExpressiveMotion.spatialSpring()) + fadeIn(ExpressiveMotion.effectsSpring()),
-                                    exit = shrinkVertically(ExpressiveMotion.effectsSpring()) + fadeOut(ExpressiveMotion.effectsSpring()),
+                                    enter = expandVertically(tween(200, easing = FastOutSlowInEasing)) + fadeIn(tween(160)),
+                                    exit = shrinkVertically(tween(180, easing = FastOutSlowInEasing)) + fadeOut(tween(140)),
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         for (entry in activeItems) {
                                             ProjectRow(
+                                                bundle = bundle,
                                                 entry = entry,
                                                 selected = entry.project.id == selectedProjectId,
                                                 isTerminalRunning = entry.project.id in runningProjectIds,
@@ -481,12 +494,13 @@ fun Sidebar(
                             item(key = "body-starred") {
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = !collapsed,
-                                    enter = expandVertically(ExpressiveMotion.spatialSpring()) + fadeIn(ExpressiveMotion.effectsSpring()),
-                                    exit = shrinkVertically(ExpressiveMotion.effectsSpring()) + fadeOut(ExpressiveMotion.effectsSpring()),
+                                    enter = expandVertically(tween(200, easing = FastOutSlowInEasing)) + fadeIn(tween(160)),
+                                    exit = shrinkVertically(tween(180, easing = FastOutSlowInEasing)) + fadeOut(tween(140)),
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         for (entry in starredItems) {
                                             ProjectRow(
+                                                bundle = bundle,
                                                 entry = entry,
                                                 selected = entry.project.id == selectedProjectId,
                                                 isTerminalRunning = entry.project.id in runningProjectIds,
@@ -522,12 +536,13 @@ fun Sidebar(
                             item(key = "body-projects") {
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = !collapsed,
-                                    enter = expandVertically(ExpressiveMotion.spatialSpring()) + fadeIn(ExpressiveMotion.effectsSpring()),
-                                    exit = shrinkVertically(ExpressiveMotion.effectsSpring()) + fadeOut(ExpressiveMotion.effectsSpring()),
+                                    enter = expandVertically(tween(200, easing = FastOutSlowInEasing)) + fadeIn(tween(160)),
+                                    exit = shrinkVertically(tween(180, easing = FastOutSlowInEasing)) + fadeOut(tween(140)),
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         for (entry in normalItems) {
                                             ProjectRow(
+                                                bundle = bundle,
                                                 entry = entry,
                                                 selected = entry.project.id == selectedProjectId,
                                                 isTerminalRunning = entry.project.id in runningProjectIds,
@@ -615,7 +630,7 @@ private fun GroupHeader(
 ) {
     val arrowRotation by animateFloatAsState(
         targetValue = if (collapsed) -90f else 0f,
-        animationSpec = ExpressiveMotion.spatialSpring(),
+        animationSpec = tween(200, easing = FastOutSlowInEasing),
         label = "group-arrow",
     )
     Row(
@@ -650,6 +665,7 @@ private fun GroupHeader(
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ProjectRow(
+    bundle: AppThemeBundle,
     entry: DisplayProjectItem,
     selected: Boolean,
     isTerminalRunning: Boolean,
@@ -779,56 +795,152 @@ private fun ProjectRow(
         DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+            shadowElevation = 14.dp,
+            border = BorderStroke(1.dp, bundle.subtleBorder),
+            modifier = Modifier.width(216.dp),
         ) {
-            DropdownMenuItem(
-                text = { Text("启动 Claude", fontSize = 14.sp) },
+            ContextMenuSectionLabel("启动 Agent")
+            ContextMenuActionItem(
+                label = "启动 Claude",
+                icon = Icons.Rounded.AutoAwesome,
                 enabled = !isAgentRunning,
                 onClick = { menuExpanded = false; onLaunchAgent(AgentKind.CLAUDE) },
             )
-            DropdownMenuItem(
-                text = { Text("启动 Codex", fontSize = 14.sp) },
+            ContextMenuActionItem(
+                label = "启动 Codex",
+                icon = Icons.Rounded.Terminal,
                 enabled = !isAgentRunning,
                 onClick = { menuExpanded = false; onLaunchAgent(AgentKind.CODEX) },
             )
-            DropdownMenuItem(
-                text = { Text("启动 AGY", fontSize = 14.sp) },
+            ContextMenuActionItem(
+                label = "启动 AGY",
+                icon = Icons.Rounded.SmartToy,
                 enabled = !isAgentRunning,
                 onClick = { menuExpanded = false; onLaunchAgent(AgentKind.AGY) },
             )
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text(if (project.starred) "取消星标" else "加星标", fontSize = 14.sp) },
+            HorizontalDivider(
+                color = bundle.subtleBorder,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+            ContextMenuActionItem(
+                label = if (project.starred) "取消星标" else "加星标",
+                icon = if (project.starred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                iconTint = if (project.starred) Color(0xFFF0B443) else null,
                 onClick = { menuExpanded = false; onToggleStar() },
             )
             if (onRemoveFromActive != null) {
-                DropdownMenuItem(
-                    text = { Text("移出「活跃」", fontSize = 14.sp) },
+                ContextMenuActionItem(
+                    label = "移出「活跃」",
+                    icon = Icons.Rounded.RemoveCircleOutline,
                     onClick = { menuExpanded = false; onRemoveFromActive() },
                 )
             }
-            DropdownMenuItem(
-                text = { Text("重命名", fontSize = 14.sp) },
+            ContextMenuActionItem(
+                label = "重命名",
+                icon = Icons.Rounded.DriveFileRenameOutline,
                 onClick = { menuExpanded = false; onRename() },
             )
-            DropdownMenuItem(
-                text = { Text("在资源管理器中打开", fontSize = 14.sp) },
+            ContextMenuActionItem(
+                label = "在资源管理器中打开",
+                icon = Icons.Rounded.FolderOpen,
                 onClick = { menuExpanded = false; onOpenInExplorer() },
             )
-            DropdownMenuItem(
-                text = { Text("复制路径", fontSize = 14.sp) },
+            ContextMenuActionItem(
+                label = "复制路径",
+                icon = Icons.Rounded.ContentCopy,
                 onClick = { menuExpanded = false; onCopyPath() },
             )
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text("结束终端", fontSize = 14.sp) },
+            HorizontalDivider(
+                color = bundle.subtleBorder,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+            ContextMenuActionItem(
+                label = "结束终端",
+                icon = Icons.Rounded.StopCircle,
                 enabled = hasTerminal,
                 onClick = { menuExpanded = false; onEndTerminal() },
             )
-            DropdownMenuItem(
-                text = { Text("移除项目", fontSize = 14.sp, color = MaterialTheme.colorScheme.error) },
+            ContextMenuActionItem(
+                label = "移除项目",
+                icon = Icons.Rounded.DeleteOutline,
+                destructive = true,
                 onClick = { menuExpanded = false; onRemove() },
             )
         }
+    }
+}
+
+@Composable
+private fun ContextMenuSectionLabel(text: String) {
+    Text(
+        text = text,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 2.dp),
+    )
+}
+
+@Composable
+private fun ContextMenuActionItem(
+    label: String,
+    icon: ImageVector,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+    iconTint: Color? = null,
+    onClick: () -> Unit,
+) {
+    val hoverSource = remember { MutableInteractionSource() }
+    val hovered by hoverSource.collectIsHoveredAsState()
+    val hoverBg = when {
+        !enabled -> Color.Transparent
+        hovered && destructive -> MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
+        hovered -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        else -> Color.Transparent
+    }
+    val contentColor = when {
+        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f)
+        destructive -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val resolvedIconTint = when {
+        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f)
+        iconTint != null -> iconTint
+        destructive -> MaterialTheme.colorScheme.error
+        hovered -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+            .height(34.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(hoverBg)
+            .hoverable(hoverSource)
+            .clickable(enabled = enabled, interactionSource = hoverSource, indication = null, onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = resolvedIconTint,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = label,
+            color = contentColor,
+            fontSize = 13.sp,
+            fontWeight = if (destructive) FontWeight.Medium else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

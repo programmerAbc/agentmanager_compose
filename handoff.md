@@ -27,7 +27,7 @@
 - `cmd.exe /c winterm-core\native\jni\build_jni.bat`：**通过**（MSVC x64 零警告编译 `winterm_native.dll`）。
 - `.\gradlew.bat test --rerun-tasks`：**通过**（`:winterm-core:test` 与 `:app:test` 全绿，包含 `ConPtyEnvTest` 真实 ConPTY 自定义环境变量块透传、`FuzzyMatcherTest`、`ActiveListTest`、`AgentStatusTrackerTest`、`GitRepositoryMonitorTest`、`StorageTest`）。
 - `.\gradlew.bat :app:createReleaseDistributable`：**通过**（ProGuard 7.6.1 优化 + jpackage 打包，产出 `app\build\compose\binaries\main-release\app\AgentManagerCompose\AgentManagerCompose.exe`）。
-- `.\gradlew.bat :app:packageReleaseExe`：**通过**（产出 Windows 安装包 `AgentManagerCompose-1.9.7.exe` 并拷贝至 `D:\agnent_manager_release\AgentManagerCompose-1.9.7.exe`，含 Emoji 统一优先走彩色 `Segoe UI Emoji`、MD3 `ContainedLoadingIndicator` 无跳变连续弹簧形变、终端失焦同步释放 IME 与隐藏光标、侧栏/Git 搜索框 `hasFocus` 焦点隔离、Compose 原生 `Modifier.dragAndDropTarget` 文件拖入路径输入、`0x0A` 换行修复）。
+- `.\gradlew.bat :app:packageReleaseExe`：**通过**（产出 Windows 安装包 `AgentManagerCompose-1.9.8.exe` 并拷贝至 `D:\agnent_manager_release\AgentManagerCompose-1.9.8.exe`，含自定义多分辨率极光 `>_` 应用与安装包图标 `app-icon.ico`、项目分组无回弹平滑展开/折叠、MD3 Expressive 图标胶囊右键菜单、Emoji 彩色优先、MD3 `ContainedLoadingIndicator` 无跳变弹簧形变、终端失焦同步释放 IME 与隐藏光标）。
 
 ## Resume Context
 AgentManager Compose 已完成对标 Electron 1.9.2 的全量代码实现与单元/JNI 集成测试。下一步可直接运行 `.\gradlew.bat :app:run` 实机体验，或根据实际使用反馈做细节微调与打包。
