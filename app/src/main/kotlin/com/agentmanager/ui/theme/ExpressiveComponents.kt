@@ -154,6 +154,12 @@ float noise(float2 p) {
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
+// Interleaved Gradient Noise（IGN）：在任意屏幕分辨率下均无精度退化，彻底消除暗部 8-bit 色带割裂
+float ign(float2 p) {
+    float3 magic = float3(0.06711056, 0.00583715, 52.9829189);
+    return fract(magic.z * fract(dot(p, magic.xy)));
+}
+
 // 3 层低频丝绒烟气 fBM（带旋转打破网格轴向）
 float fbm(float2 p) {
     float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
@@ -204,21 +210,21 @@ half4 main(float2 fragCoord) {
     float smokeEdge = (fbm(float2(uv.x * 2.4 + t * 0.16, t * 0.10)) - 0.48) * 0.24;
     float edgeDepth = uDepth + (wave1 + wave2 + smokeEdge) * uUndulate;
 
-    float primaryVeil = smoothstep(edgeDepth + 0.18, 0.02, warpedUv.y);
+    float primaryVeil = 1.0 - smoothstep(0.02, max(edgeDepth + 0.18, 0.08), warpedUv.y);
     primaryVeil = pow(clamp(primaryVeil, 0.0, 1.0), 1.35);
 
     // 第二层错位烟雾副幕
     float smokeEdge2 = (fbm(float2(uv.x * 2.9 - t * 0.13 + 7.1, t * 0.12)) - 0.5) * 0.26;
     float edgeDepth2 = uDepth * 0.88 + (cos(uv.x * 5.0 - t * 0.42) * 0.07 + smokeEdge2) * uUndulate;
-    float auxVeil = smoothstep(edgeDepth2 + 0.20, 0.04, warpedUv.y + warpY * 0.06 * uUndulate);
+    float auxVeil = 1.0 - smoothstep(0.04, max(edgeDepth2 + 0.20, 0.10), warpedUv.y + warpY * 0.06 * uUndulate);
     auxVeil = pow(clamp(auxVeil, 0.0, 1.0), 1.55);
 
-    // 4. 纵向极光垂幕光柱褶皱
-    float curtainNoise1 = fbm(float2(warpedUv.x * 3.4 + t * 0.13, warpedUv.y * 0.75 - t * 0.11));
-    float curtainNoise2 = fbm(float2(warpedUv.x * 5.2 - t * 0.10 + 3.2, warpedUv.y * 0.95 - t * 0.14));
-    float curtainFolds = mix(1.0, 0.48 + 0.95 * smoothstep(0.22, 0.82, curtainNoise1 * 0.65 + curtainNoise2 * 0.35), uCurtain * 0.85);
+    // 4. 纵向极光垂幕光柱褶皱（宽柔过渡，避免局部过陡的亮暗断崖）
+    float curtainNoise1 = fbm(float2(warpedUv.x * 3.2 + t * 0.13, warpedUv.y * 0.72 - t * 0.11));
+    float curtainNoise2 = fbm(float2(warpedUv.x * 4.8 - t * 0.10 + 3.2, warpedUv.y * 0.90 - t * 0.14));
+    float curtainFolds = mix(1.0, 0.52 + 0.82 * smoothstep(0.12, 0.90, curtainNoise1 * 0.65 + curtainNoise2 * 0.35), uCurtain * 0.85);
 
-    float wisp = smoothstep(0.32, 0.78, fbm(float2(warpedUv.x * 3.8 - t * 0.15, warpedUv.y * 2.1 - t * 0.12)));
+    float wisp = smoothstep(0.24, 0.84, fbm(float2(warpedUv.x * 3.6 - t * 0.15, warpedUv.y * 2.0 - t * 0.12)));
     float edgeBand = primaryVeil * (1.0 - smoothstep(0.0, 0.38, uv.y) * 0.25);
 
     float xGlow = 0.72 + 0.28 * exp(-pow((uv.x - (0.50 + 0.18 * sin(t * 0.25))) * 1.4, 2.0));
@@ -233,7 +239,7 @@ half4 main(float2 fragCoord) {
     topLight += mix(mainColor, float3(0.92, 0.96, 1.0), 0.28) * (topCrown * 0.16);
 
     topLight *= uIntensity;
-    topLight *= smoothstep(0.92, 0.32, uv.y);
+    topLight *= (1.0 - smoothstep(0.32, 0.92, uv.y));
 
     float3 col;
     if (uLightMode > 0.5) {
@@ -244,8 +250,10 @@ half4 main(float2 fragCoord) {
         col = col / (1.0 + col * 0.35);
     }
 
-    // 亚像素微抖动消除 8-bit 色彩断层
-    float dither = (hash(fragCoord + fract(iTime)) - 0.5) / 255.0;
+    // 三角分布 IGN 抖动（±1.25/255），彻底消除暗部琥珀/深蓝渐变 8-bit 色带割裂线
+    float d1 = ign(fragCoord + float2(fract(iTime) * 17.0, 0.0));
+    float d2 = ign(fragCoord + float2(0.0, fract(iTime) * 23.0 + 13.7));
+    float dither = (d1 + d2 - 1.0) * (1.25 / 255.0);
     col = clamp(col + dither, 0.0, 1.0);
 
     return half4(half3(col), 1.0);

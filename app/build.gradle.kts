@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.agentmanager"
-version = "2.0.0"
+version = "2.0.1"
 
 kotlin {
     jvmToolchain(21)
@@ -52,7 +52,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "AgentManagerCompose"
-            packageVersion = "2.0.0"
+            packageVersion = "2.0.1"
             vendor = "AgentManager"
             description = "AgentManager Compose — Windows Project Terminal & AI Agent Manager"
             modules("java.desktop", "java.datatransfer", "java.logging", "java.sql", "jdk.httpserver")

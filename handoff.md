@@ -27,7 +27,7 @@
 - `cmd.exe /c winterm-core\native\jni\build_jni.bat`：**通过**（MSVC x64 零警告编译 `winterm_native.dll`）。
 - `.\gradlew.bat test --rerun-tasks`：**通过**（`:winterm-core:test` 与 `:app:test` 全绿，包含 `ConPtyEnvTest` 真实 ConPTY 自定义环境变量块透传、`FuzzyMatcherTest`、`ActiveListTest`、`AgentStatusTrackerTest`、`GitRepositoryMonitorTest`、`StorageTest`）。
 - `.\gradlew.bat :app:createReleaseDistributable`：**通过**（ProGuard 7.6.1 优化 + jpackage 打包，产出 `app\build\compose\binaries\main-release\app\AgentManagerCompose\AgentManagerCompose.exe`）。
-- `.\gradlew.bat :app:packageReleaseExe`：**通过**（产出 Windows 安装包 `AgentManagerCompose-2.0.0.exe` 并拷贝至 `D:\agnent_manager_release\AgentManagerCompose-2.0.0.exe`，里程碑版集齐：Skia GPU 液态玻璃光学折射 `Liquid Glass` + 微软 `Fluent Reveal` 指针动态打光 + Gemini 思考态烟雾起伏极光垂幕 + 6 幕共享元素极光揭幕转场 + `libghostty-vt` / `OpenConsole.exe` 原生终端）。
+- `.\gradlew.bat :app:packageReleaseExe`：**通过**（产出 Windows 安装包 `AgentManagerCompose-2.0.1.exe` 并拷贝至 `D:\agnent_manager_release\AgentManagerCompose-2.0.1.exe`，含极光着色器三角分布 IGN 抗暗部色带 + 标准 `smoothstep` 修复、Skia GPU 液态玻璃光学折射 `Liquid Glass`、微软 `Fluent Reveal` 指针动态打光、Gemini 思考态烟雾起伏极光垂幕）。
 
 ## Resume Context
 AgentManager Compose 已完成对标 Electron 1.9.2 的全量代码实现与单元/JNI 集成测试。下一步可直接运行 `.\gradlew.bat :app:run` 实机体验，或根据实际使用反馈做细节微调与打包。
