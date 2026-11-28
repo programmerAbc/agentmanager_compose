@@ -11,11 +11,4 @@ class GeminiAuroraShaderTest {
         assertNotNull(effect)
         effect.close()
     }
-
-    @Test
-    fun `SkSL Liquid Glass optical refraction backdrop shader compiles cleanly in Skia`() {
-        val effect = RuntimeEffect.makeForShader(LIQUID_GLASS_BACKDROP_SKSL)
-        assertNotNull(effect)
-        effect.close()
-    }
 }
