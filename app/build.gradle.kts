@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.agentmanager"
-version = "1.9.2"
+version = "1.9.3"
 
 kotlin {
     jvmToolchain(21)
@@ -52,9 +52,19 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "AgentManagerCompose"
-            packageVersion = "1.9.2"
+            packageVersion = "1.9.3"
+            vendor = "AgentManager"
             description = "AgentManager Compose — Windows Project Terminal & AI Agent Manager"
             modules("java.desktop", "java.datatransfer", "java.logging", "java.sql", "jdk.httpserver")
+
+            windows {
+                menu = true
+                menuGroup = "AgentManager Compose"
+                shortcut = true
+                dirChooser = true
+                perUserInstall = true
+                upgradeUuid = "8a3c4f1e-9b2d-4c6e-a512-7e9f0c3b1d84"
+            }
         }
     }
 }

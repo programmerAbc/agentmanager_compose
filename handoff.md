@@ -27,6 +27,7 @@
 - `cmd.exe /c winterm-core\native\jni\build_jni.bat`：**通过**（MSVC x64 零警告编译 `winterm_native.dll`）。
 - `.\gradlew.bat test --rerun-tasks`：**通过**（`:winterm-core:test` 与 `:app:test` 全绿，包含 `ConPtyEnvTest` 真实 ConPTY 自定义环境变量块透传、`FuzzyMatcherTest`、`ActiveListTest`、`AgentStatusTrackerTest`、`GitRepositoryMonitorTest`、`StorageTest`）。
 - `.\gradlew.bat :app:createReleaseDistributable`：**通过**（ProGuard 7.6.1 优化 + jpackage 打包，产出 `app\build\compose\binaries\main-release\app\AgentManagerCompose\AgentManagerCompose.exe`）。
+- `.\gradlew.bat :app:packageReleaseExe`：**通过**（产出 Windows 安装包 `AgentManagerCompose-1.9.3.exe` 并拷贝至 `D:\agnent_manager_release\AgentManagerCompose-1.9.3.exe`，含 `0x0A` 换行修复、舒缓 MD3 `ContainedLoadingIndicator`、桌面/开始菜单快捷方式、自选安装目录、免 UAC 当前用户安装与 `upgradeUuid` 覆盖升级）。
 
 ## Resume Context
 AgentManager Compose 已完成对标 Electron 1.9.2 的全量代码实现与单元/JNI 集成测试。下一步可直接运行 `.\gradlew.bat :app:run` 实机体验，或根据实际使用反馈做细节微调与打包。

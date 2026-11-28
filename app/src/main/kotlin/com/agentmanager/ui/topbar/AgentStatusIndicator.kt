@@ -128,31 +128,31 @@ fun MorphingWorkingIndicator(
     var shapeIndex by remember { mutableIntStateOf(0) }
     val morphProgress = remember { Animatable(0f) }
 
-    // 持续缓慢基础旋转（与官方 4666ms/圈 节奏一致）
+    // 持续舒缓基础旋转（7200ms/圈，配合每步 60° 弹簧转角，节奏与官网视频一致：约 1 秒/形变）
     val infiniteTransition = rememberInfiniteTransition(label = "md3-loading-spin")
     val baseRotation by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4666, easing = LinearEasing),
+            animation = tween(durationMillis = 7200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "base-rotation",
     )
 
-    // 每步以 MD3 Expressive 弹簧形变到下一个饱满几何体
+    // 每 ~1.05 秒以舒缓果冻弹簧形变到下一个饱满几何体（停顿 380ms 让每个造型清晰可读）
     LaunchedEffect(Unit) {
         while (true) {
             morphProgress.snapTo(0f)
             morphProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
-                    dampingRatio = 0.60f,
-                    stiffness = 200f,
+                    dampingRatio = 0.62f,
+                    stiffness = 110f,
                 ),
             )
             shapeIndex = (shapeIndex + 1) % shapeCount
-            delay(90L)
+            delay(380L)
         }
     }
 
@@ -175,7 +175,7 @@ fun MorphingWorkingIndicator(
 
         val maxR = outerR * if (hasContainer) 0.72f else 0.90f
         val t = morphProgress.value
-        val totalRotation = (baseRotation + (shapeIndex + t) * 90f) % 360f
+        val totalRotation = (baseRotation + (shapeIndex + t) * 60f) % 360f
 
         path.reset()
         val steps = MD3_SHAPE_SAMPLES

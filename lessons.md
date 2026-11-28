@@ -31,3 +31,13 @@ Porcelain v1 格式依赖每条记录前两个字符精确表达暂存区 (`X`) 
 2. 将宽度状态读取下沉到 `Sidebar` 的 `Modifier.layout { ... }` 中，拖拽过程零重组，仅在松手时写入 `settings.json`。
 ### Prevention
 凡是“拖拽组件本身会随拖拽位移”的分隔条/滑块，一律使用窗口/屏幕绝对坐标增量并把尺寸读取下沉至 `layout` 阶段。
+
+## Lesson: OpenConsole.exe 对 win32-input-mode Shift+Enter 的行为与系统 conhost.exe 不同
+### Problem
+在 Claude Code 等基于 Node/libuv raw stdin 的 TUI 中，按 `Shift+Enter` / `Ctrl+Enter` 发送 `\u001B[13;28;10;1;16;1_\u001B[13;28;10;0;16;1_` 时无法换行，反而直接提交了输入。
+### Root Cause
+旧版系统 `conhost.exe` 会把该序列的字符 `10` (`\n`) 透传给 Node raw stdin，但 `:winterm-core` 内置的新版微软 `OpenConsole.exe`（`conpty.dll`）会按 `VK_RETURN (13)` 将其转写回 `0x0D` (`\r`)，导致 Claude Code 收到回车直接提交。
+### Solution
+在 `TerminalView.kt` 与 `KeyEncoder.kt` 中将 `Shift/Ctrl/Alt + Enter` 统一改为发送 `0x0A` (`\n`)。经 `OpenConsole.exe` 实测：Node raw stdin 稳定收到 `0x0a`（Claude Code 换行），PowerShell `Console.ReadKey` / crossterm 稳定收到 `Key=Enter; Char=10; Mod=Control`（PSReadLine / Codex 换行），且不再触发 ConPTY 的 win32-input-mode 吞 Esc 副作用。
+### Prevention
+涉及 ConPTY 输入序列的改动，必须在 `:winterm-core` 下针对实际内置的 `OpenConsole.exe` 写自动化探测/回归测试（覆盖 `Console.ReadKey` 与 Node raw stdin 两种读端），不可直接照搬系统 `conhost.exe` 的经验。

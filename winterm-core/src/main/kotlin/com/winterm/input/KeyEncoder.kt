@@ -46,7 +46,7 @@ object KeyEncoder {
         val seq: String? = when (e.keyCode) {
             AwtKeyEvent.VK_ENTER -> when {
                 alt -> "\u001B\r"
-                shift -> "\u001B[13;2u" // Kitty/CSI-u Shift+Enter（Claude Code / 现代 TUI 换行）
+                shift || ctrl -> "\n"
                 else -> "\r"
             }
             AwtKeyEvent.VK_BACK_SPACE -> when {

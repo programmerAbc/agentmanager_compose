@@ -78,10 +78,16 @@ import java.net.URI
 import java.nio.charset.StandardCharsets
 import kotlin.math.floor
 
-private val WIN32_SHIFT_ENTER_LF =
-    "\u001B[13;28;10;1;16;1_\u001B[13;28;10;0;16;1_".toByteArray(StandardCharsets.US_ASCII)
-private val WIN32_ESC_KEY =
-    "\u001B[27;1;27;1;0;1_\u001B[27;1;27;0;0;1_".toByteArray(StandardCharsets.US_ASCII)
+/**
+ * Shift+Enter / Ctrl+Enter / Alt+Enter 统一发送 LF (`0x0A`)：
+ * 实测新版 OpenConsole.exe（conpty.dll）收到 win32-input-mode 的 VK_RETURN 时，
+ * 会向启用 VT 输入的 Node/libuv（Claude Code）转写回 0x0D（导致直接提交而非换行）；
+ * 而直接发送 0x0A：
+ * - Node/libuv (Claude Code) 收到 0x0A (\n / Ctrl+J) → 换行
+ * - PowerShell / PSReadLine / crossterm (Codex) 收到 Key=Enter, Char=10, Mod=Control → 换行
+ * - 同时不触发 ConPTY 的 win32-input-mode 吞 Esc 副作用
+ */
+private val NEWLINE_LF = byteArrayOf(0x0A)
 
 /**
  * 终端主视图（单 Canvas 直调 Skia 原生渲染 + VSync 节流 + 中文 IME 跟随 + 鼠标上报/选区 + 搜索高亮 + Ctrl+Click URL）。
@@ -390,31 +396,20 @@ fun TerminalView(
                 }
             }
 
-            // Shift+Enter / Ctrl+Enter / Alt+Enter 发送 win32-input-mode 换行序列（兼容 Claude / Codex / PSReadLine）
+            // Shift+Enter / Ctrl+Enter / Alt+Enter 统一发送 0x0A (\n)，同时兼容 Claude Code / Codex / PSReadLine / Bash 换行
             if (awt.id == AwtKeyEvent.KEY_PRESSED &&
                 awt.keyCode == AwtKeyEvent.VK_ENTER &&
                 (awt.isShiftDown || awt.isControlDown || awt.isAltDown)
             ) {
-                session.win32InputSent = true
                 selectionManager.clear()
                 selectionTick++
-                session.sendInput(WIN32_SHIFT_ENTER_LF)
+                session.sendInput(NEWLINE_LF)
                 return@KeyEventDispatcher true
             }
             if (awt.id == AwtKeyEvent.KEY_TYPED &&
                 (awt.keyChar == '\n' || awt.keyChar == '\r') &&
                 (awt.isShiftDown || awt.isControlDown || awt.isAltDown)
             ) {
-                return@KeyEventDispatcher true
-            }
-            // 发过 win32-input-mode 序列后，单独 Esc / Ctrl+[ 改发 win32-input-mode Esc，防止 ConPTY 吞掉 Esc
-            if (session.win32InputSent && awt.id == AwtKeyEvent.KEY_PRESSED &&
-                (awt.keyCode == AwtKeyEvent.VK_ESCAPE ||
-                    (awt.isControlDown && !awt.isShiftDown && !awt.isAltDown && awt.keyCode == AwtKeyEvent.VK_OPEN_BRACKET))
-            ) {
-                selectionManager.clear()
-                selectionTick++
-                session.sendInput(WIN32_ESC_KEY)
                 return@KeyEventDispatcher true
             }
 
