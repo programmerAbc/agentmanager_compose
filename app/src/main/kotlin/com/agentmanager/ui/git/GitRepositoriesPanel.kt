@@ -56,6 +56,7 @@ import com.agentmanager.model.RepositoryBranch
 import com.agentmanager.ui.theme.AppThemeBundle
 import com.agentmanager.ui.theme.ExpressiveIconButton
 import com.agentmanager.ui.theme.GlassContainer
+import com.agentmanager.ui.theme.fluentRevealHighlight
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -274,6 +275,13 @@ private fun RepoCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+            .fluentRevealHighlight(
+                cornerRadius = 16.dp,
+                borderRadius = 175.dp,
+                surfaceRadius = 135.dp,
+                borderAlpha = 0.56f,
+                surfaceAlpha = 0.10f,
+            )
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

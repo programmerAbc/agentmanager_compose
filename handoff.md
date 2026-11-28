@@ -27,7 +27,7 @@
 - `cmd.exe /c winterm-core\native\jni\build_jni.bat`：**通过**（MSVC x64 零警告编译 `winterm_native.dll`）。
 - `.\gradlew.bat test --rerun-tasks`：**通过**（`:winterm-core:test` 与 `:app:test` 全绿，包含 `ConPtyEnvTest` 真实 ConPTY 自定义环境变量块透传、`FuzzyMatcherTest`、`ActiveListTest`、`AgentStatusTrackerTest`、`GitRepositoryMonitorTest`、`StorageTest`）。
 - `.\gradlew.bat :app:createReleaseDistributable`：**通过**（ProGuard 7.6.1 优化 + jpackage 打包，产出 `app\build\compose\binaries\main-release\app\AgentManagerCompose\AgentManagerCompose.exe`）。
-- `.\gradlew.bat :app:packageReleaseExe`：**通过**（产出 Windows 安装包 `AgentManagerCompose-1.9.9.exe` 并拷贝至 `D:\agnent_manager_release\AgentManagerCompose-1.9.9.exe`，含 Gemini 思考态烟雾起伏 + 纵向极光垂幕 SkSL 着色器与设置页 5 项实时滑块持久化配置、自定义极光 `>_` 图标、分组无回弹平滑展开/折叠、MD3 Expressive 右键菜单）。
+- `.\gradlew.bat :app:packageReleaseExe`：**通过**（产出 Windows 安装包 `AgentManagerCompose-1.9.10.exe` 并拷贝至 `D:\agnent_manager_release\AgentManagerCompose-1.9.10.exe`，含微软 Fluent Design 指针动态打光 Reveal Highlight + 设置页开关、Gemini 思考态烟雾起伏极光垂幕着色器与 5 项滑块配置、自定义极光 `>_` 图标、分组无回弹平滑展开/折叠、MD3 Expressive 右键菜单）。
 
 ## Resume Context
 AgentManager Compose 已完成对标 Electron 1.9.2 的全量代码实现与单元/JNI 集成测试。下一步可直接运行 `.\gradlew.bat :app:run` 实机体验，或根据实际使用反馈做细节微调与打包。

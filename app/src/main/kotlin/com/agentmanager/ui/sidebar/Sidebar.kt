@@ -106,6 +106,7 @@ import com.agentmanager.ui.theme.AppThemeBundle
 import com.agentmanager.ui.theme.ExpressiveMotion
 import com.agentmanager.ui.theme.ExpressivePillButton
 import com.agentmanager.ui.theme.GlassContainer
+import com.agentmanager.ui.theme.fluentRevealHighlight
 import com.agentmanager.ui.topbar.ProjectStatusGlyph
 
 private data class DisplayProjectItem(
@@ -316,6 +317,7 @@ fun Sidebar(
                         .clip(RoundedCornerShape(21.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f))
                         .border(1.dp, searchBorderColor, RoundedCornerShape(21.dp))
+                        .fluentRevealHighlight(cornerRadius = 21.dp, borderAlpha = 0.45f, surfaceAlpha = 0.08f)
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -583,6 +585,7 @@ fun Sidebar(
                     .height(44.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(settingsBg)
+                    .fluentRevealHighlight(cornerRadius = 14.dp, borderAlpha = 0.50f, surfaceAlpha = 0.10f)
                     .hoverable(settingsHover)
                     .clickable(onClick = onOpenSettings)
                     .padding(horizontal = 12.dp),
@@ -729,6 +732,13 @@ private fun ProjectRow(
             .scale(rowScale)
             .clip(RoundedCornerShape(rowCorner))
             .background(rowBg)
+            .fluentRevealHighlight(
+                cornerRadius = rowCorner,
+                borderRadius = 165.dp,
+                surfaceRadius = 130.dp,
+                borderAlpha = 0.54f,
+                surfaceAlpha = 0.10f,
+            )
             .hoverable(interaction)
             .onPointerEvent(PointerEventType.Press) { ev ->
                 if (ev.buttons.isSecondaryPressed) {

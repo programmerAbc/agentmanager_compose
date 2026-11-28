@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.isPrimaryPressed
@@ -98,6 +100,8 @@ import com.agentmanager.ui.theme.AmbientMeshBackground
 import com.agentmanager.ui.theme.AppThemeFactory
 import com.agentmanager.ui.theme.ExpressiveMotion
 import com.agentmanager.ui.theme.GlassContainer
+import com.agentmanager.ui.theme.LocalRevealPointer
+import com.agentmanager.ui.theme.RevealPointerState
 import com.agentmanager.ui.theme.createAppIconPainter
 import com.agentmanager.ui.topbar.TopBar
 import com.winterm.nativebridge.Win32DialogNative
@@ -379,7 +383,35 @@ fun main() {
                     label = "backdrop-blur",
                 )
 
-                Box(modifier = Modifier.fillMaxSize()) {
+                val revealPointerState = remember { RevealPointerState() }
+                revealPointerState.enabled = settings.pointerRevealEnabled
+                revealPointerState.lightMode = themeBundle.mode == ThemeMode.LIGHT
+
+                CompositionLocalProvider(LocalRevealPointer provides revealPointerState) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(revealPointerState) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                    when (ev.type) {
+                                        PointerEventType.Move,
+                                        PointerEventType.Enter,
+                                        PointerEventType.Press,
+                                        -> {
+                                            val pos = ev.changes.firstOrNull()?.position
+                                            if (pos != null) revealPointerState.positionInWindow = pos
+                                        }
+                                        PointerEventType.Exit -> {
+                                            revealPointerState.positionInWindow = Offset.Unspecified
+                                        }
+                                        else -> Unit
+                                    }
+                                }
+                            }
+                        },
+                ) {
                     // 1. 主界面（Act 1-5 隐身等待布局坐标；Act 6 以左上角 Logo 为圆心羽化圆形展开揭幕；平时零额外离屏开销）
                     val workspaceModifier = Modifier
                         .fillMaxSize()
@@ -798,6 +830,7 @@ fun main() {
                             },
                         )
                     }
+                }
                 }
             }
         }

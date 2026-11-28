@@ -111,6 +111,7 @@ data class AppSettings(
     val auroraDepth: Double = DEFAULT_AURORA_DEPTH,
     val auroraIntensity: Double = DEFAULT_AURORA_INTENSITY,
     val auroraSpeed: Double = DEFAULT_AURORA_SPEED,
+    val pointerRevealEnabled: Boolean = true,
     val claudeCommand: String = DEFAULT_CLAUDE_COMMAND,
     val codexCommand: String = DEFAULT_CODEX_COMMAND,
     val agyCommand: String = DEFAULT_AGY_COMMAND,

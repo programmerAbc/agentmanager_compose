@@ -49,25 +49,34 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.skiaCanvas
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import org.jetbrains.skia.Paint as SkiaPaint
 import org.jetbrains.skia.Rect as SkiaRect
 import org.jetbrains.skia.RuntimeEffect
@@ -316,6 +325,100 @@ fun AmbientMeshBackground(
 }
 
 /**
+ * 微软 Fluent Design — Reveal Highlight（指针动态点光源全局状态）：
+ * 仅在窗口根部写入坐标，各控件在 Draw 阶段读取，鼠标移动全程零 Compose 重组。
+ */
+class RevealPointerState {
+    var positionInWindow by mutableStateOf(Offset.Unspecified)
+    var enabled by mutableStateOf(true)
+    var lightMode by mutableStateOf(false)
+}
+
+val LocalRevealPointer = compositionLocalOf { RevealPointerState() }
+
+/**
+ * Fluent Reveal Highlight 修饰符（邻近边缘高光 + 悬停柔和聚光）：
+ * - 鼠标靠近控件（即使在外部）时，使用以指针为圆心的 GPU 径向渐变精准照亮圆角边框；
+ * - 鼠标进入控件内部时，额外叠加一层柔和跟随指针的径向表面光斑；
+ * - 超出照射半径直接跳过绘制，零多余 GPU 开销。
+ */
+fun Modifier.fluentRevealHighlight(
+    cornerRadius: Dp,
+    borderRadius: Dp = 165.dp,
+    surfaceRadius: Dp = 130.dp,
+    borderAlpha: Float = 0.56f,
+    surfaceAlpha: Float = 0.11f,
+    strokeWidth: Dp = 1.25.dp,
+): Modifier = composed {
+    val revealState = LocalRevealPointer.current
+    var originInWindow by remember { mutableStateOf(Offset.Zero) }
+
+    this
+        .onGloballyPositioned { coords ->
+            originInWindow = coords.positionInWindow()
+        }
+        .drawWithContent {
+            drawContent()
+            if (!revealState.enabled) return@drawWithContent
+            val global = revealState.positionInWindow
+            if (!global.isSpecified) return@drawWithContent
+
+            val local = global - originInWindow
+            val borderR = borderRadius.toPx()
+            val nearestX = local.x.coerceIn(0f, size.width)
+            val nearestY = local.y.coerceIn(0f, size.height)
+            val dx = local.x - nearestX
+            val dy = local.y - nearestY
+            if (dx * dx + dy * dy > borderR * borderR) return@drawWithContent
+
+            val isLight = revealState.lightMode
+            val glowColor = if (isLight) Color(0xFF1A1D26) else Color.White
+            val effBorderAlpha = if (isLight) borderAlpha * 0.52f else borderAlpha
+            val effSurfaceAlpha = if (isLight) surfaceAlpha * 0.65f else surfaceAlpha
+            val cr = CornerRadius(cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) * 0.5f))
+
+            // 1. 悬停表面柔和聚光（仅当指针进入或紧贴控件表面时绘制）
+            val surfaceR = surfaceRadius.toPx()
+            if (effSurfaceAlpha > 0.005f && dx * dx + dy * dy < surfaceR * surfaceR * 0.36f) {
+                drawRoundRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            glowColor.copy(alpha = effSurfaceAlpha),
+                            glowColor.copy(alpha = effSurfaceAlpha * 0.35f),
+                            Color.Transparent,
+                        ),
+                        center = local,
+                        radius = surfaceR,
+                    ),
+                    cornerRadius = cr,
+                )
+            }
+
+            // 2. 邻近边缘探照灯高光（圆心可在控件外，自动照亮最靠近指针的一段圆角边框）
+            val sw = strokeWidth.toPx()
+            val inset = sw * 0.5f
+            drawRoundRect(
+                brush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.0f to glowColor.copy(alpha = effBorderAlpha),
+                        0.45f to glowColor.copy(alpha = effBorderAlpha * 0.42f),
+                        1.0f to Color.Transparent,
+                    ),
+                    center = local,
+                    radius = borderR,
+                ),
+                topLeft = Offset(inset, inset),
+                size = androidx.compose.ui.geometry.Size(
+                    (size.width - sw).coerceAtLeast(0f),
+                    (size.height - sw).coerceAtLeast(0f),
+                ),
+                cornerRadius = cr,
+                style = Stroke(width = sw),
+            )
+        }
+}
+
+/**
  * 毛玻璃容器：半透明底层 + 顶部高光渐变描边（Specular Rim Lighting）。
  */
 @Composable
@@ -389,6 +492,13 @@ fun ExpressivePillButton(
             .scale(scale)
             .clip(RoundedCornerShape(corner))
             .background(bg)
+            .fluentRevealHighlight(
+                cornerRadius = corner,
+                borderRadius = 155.dp,
+                surfaceRadius = 120.dp,
+                borderAlpha = if (enabled) 0.58f else 0.16f,
+                surfaceAlpha = if (enabled) 0.13f else 0f,
+            )
             .hoverable(interactionSource, enabled = enabled)
             .clickable(
                 interactionSource = interactionSource,
