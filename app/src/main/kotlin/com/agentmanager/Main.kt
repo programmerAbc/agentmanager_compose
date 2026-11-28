@@ -385,6 +385,7 @@ fun main() {
 
                 val revealPointerState = remember { RevealPointerState() }
                 revealPointerState.enabled = settings.pointerRevealEnabled
+                revealPointerState.liquidGlassEnabled = settings.liquidGlassEnabled
                 revealPointerState.lightMode = themeBundle.mode == ThemeMode.LIGHT
 
                 CompositionLocalProvider(LocalRevealPointer provides revealPointerState) {

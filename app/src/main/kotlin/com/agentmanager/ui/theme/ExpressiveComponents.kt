@@ -77,7 +77,11 @@ import androidx.compose.ui.graphics.skiaCanvas
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import org.jetbrains.skia.Canvas as SkiaCanvas
+import org.jetbrains.skia.FilterTileMode
+import org.jetbrains.skia.ImageFilter
 import org.jetbrains.skia.Paint as SkiaPaint
+import org.jetbrains.skia.RRect as SkiaRRect
 import org.jetbrains.skia.Rect as SkiaRect
 import org.jetbrains.skia.RuntimeEffect
 import org.jetbrains.skia.RuntimeShaderBuilder
@@ -331,6 +335,7 @@ fun AmbientMeshBackground(
 class RevealPointerState {
     var positionInWindow by mutableStateOf(Offset.Unspecified)
     var enabled by mutableStateOf(true)
+    var liquidGlassEnabled by mutableStateOf(true)
     var lightMode by mutableStateOf(false)
 }
 
@@ -419,26 +424,191 @@ fun Modifier.fluentRevealHighlight(
 }
 
 /**
- * 毛玻璃容器：半透明底层 + 顶部高光渐变描边（Specular Rim Lighting）。
+ * 苹果 Liquid Glass 级液态玻璃光学折射着色器（SkSL RuntimeShader + Backdrop ImageFilter）：
+ * - 基于圆角矩形精确有向距离场（SDF）计算厚边曲率与法线；
+ * - 边缘 24px 弧形倒角对背后实时画面（极光垂幕 + 终端内容）执行真实透镜折射位移 + 微弱 RGB 棱镜色散；
+ * - 中心区域保持 0 畸变，确保终端文字与控件绝对锐利；
+ * - 叠加双层菲涅耳液态高光环（左上主高光 + 右下内部焦散反光 + 鼠标点光源实时反射）。
+ */
+internal val LIQUID_GLASS_BACKDROP_SKSL = """
+uniform shader content;
+uniform float2 uSize;
+uniform float uCornerRadius;
+uniform float uBezelWidth;
+uniform float uRefract;
+uniform float uDispersion;
+uniform float4 uTintColor;
+uniform float uLightMode;
+uniform float2 uPointer;
+
+// 圆角矩形精确 SDF（负值在内部，0 在边界）
+float sdRoundBox(float2 p, float2 b, float r) {
+    float2 q = abs(p) - b + float2(r);
+    return min(max(q.x, q.y), 0.0) + length(max(q, float2(0.0))) - r;
+}
+
+half4 main(float2 coord) {
+    float2 halfSize = max(uSize * 0.5, float2(1.0));
+    float r = min(uCornerRadius, min(halfSize.x, halfSize.y));
+    float2 p = coord - halfSize;
+
+    float d = sdRoundBox(p, halfSize, r);
+    float distFromEdge = max(-d, 0.0);
+
+    // 数值梯度求精确外法线（指向玻璃边界外侧）
+    float eps = 1.0;
+    float gx = sdRoundBox(p + float2(eps, 0.0), halfSize, r) - sdRoundBox(p - float2(eps, 0.0), halfSize, r);
+    float gy = sdRoundBox(p + float2(0.0, eps), halfSize, r) - sdRoundBox(p - float2(0.0, eps), halfSize, r);
+    float2 normal = normalize(float2(gx, gy) + float2(1e-5, 0.0));
+
+    // 弧形玻璃厚边折射剖面：边缘处弯曲折射，内部平坦无畸变
+    float edgeT = clamp(1.0 - distFromEdge / max(uBezelWidth, 1.0), 0.0, 1.0);
+    float lensCurve = edgeT * edgeT * (3.0 - 2.0 * edgeT);
+    float2 refractOffset = -normal * (lensCurve * uRefract);
+
+    // 真实光学 RGB 棱镜色散（仅在弯曲厚边处生效，中心零色边）
+    float2 posR = clamp(coord + refractOffset * (1.0 + uDispersion), float2(0.5), uSize - float2(0.5));
+    float2 posG = clamp(coord + refractOffset,                       float2(0.5), uSize - float2(0.5));
+    float2 posB = clamp(coord + refractOffset * (1.0 - uDispersion), float2(0.5), uSize - float2(0.5));
+
+    float3 refracted = float3(
+        content.eval(posR).r,
+        content.eval(posG).g,
+        content.eval(posB).b
+    );
+
+    // 混合液态玻璃通透本体着色（深色模式保留黑曜石压暗以保障终端文字对比度）
+    float3 glassBody = mix(refracted, uTintColor.rgb, uTintColor.a);
+
+    // 内部微弱顶部通透光泽（模拟穹顶天光透入玻璃体）
+    float topSheen = exp(-coord.y / max(uSize.y * 0.24, 24.0)) * (uLightMode > 0.5 ? 0.14 : 0.045);
+    glassBody += float3(topSheen);
+
+    // 菲涅耳液态边缘高光（左上主光 + 右下内部焦散回光）
+    float rimPow = pow(edgeT, 3.0);
+    float keyLight = max(dot(normal, normalize(float2(-0.55, -0.83))), 0.0);
+    float bounceLight = max(dot(normal, normalize(float2(0.52, 0.85))), 0.0);
+    float rimIntensity = rimPow * (0.16 + 0.56 * keyLight + 0.26 * bounceLight);
+
+    // 鼠标点光源在液态玻璃厚边上的实时反射高光
+    if (uPointer.x > -5000.0) {
+        float distPtr = length(coord - uPointer);
+        float ptrGlow = exp(-distPtr / 150.0) * rimPow * 0.65;
+        rimIntensity += ptrGlow;
+    }
+
+    // 1.5px 锐利水晶外切边高光
+    float hairline = smoothstep(2.2, 0.0, distFromEdge) * (0.24 + 0.42 * keyLight + 0.18 * bounceLight);
+
+    // 边缘极细微冷暖玻璃色散泛光
+    float3 specTint = mix(float3(0.86, 0.94, 1.0), float3(1.0, 0.94, 0.98), bounceLight);
+    if (uLightMode > 0.5) {
+        glassBody += float3(1.0) * (rimIntensity * 0.48 + hairline * 0.55);
+    } else {
+        glassBody += specTint * (rimIntensity * 0.34 + hairline * 0.36);
+    }
+
+    return half4(half3(clamp(glassBody, 0.0, 1.0)), 1.0);
+}
+""".trimIndent()
+
+private val sharedLiquidGlassEffect: RuntimeEffect? by lazy {
+    runCatching { RuntimeEffect.makeForShader(LIQUID_GLASS_BACKDROP_SKSL) }.getOrNull()
+}
+
+/**
+ * 液态玻璃容器（Liquid Glass）：
+ * - 开启液态玻璃时：通过 Skia 原生 `SaveLayerRec(backdrop = ImageFilter.makeRuntimeShader)` 实时采样背后画面，
+ *   对圆角厚边执行真实光学折射 + 轻柔霜化 + RGB 棱镜色散 + 菲涅耳液态高光环（并响应鼠标点光源）；
+ * - 关闭液态玻璃或回退时：平滑退化为轻盈高光描边毛玻璃容器。
  */
 @Composable
 fun GlassContainer(
     bundle: AppThemeBundle,
     backgroundColor: Color,
     shape: Shape = RoundedCornerShape(20.dp),
+    cornerRadius: Dp = 20.dp,
+    frostRadius: Dp = 8.dp,
+    refractStrength: Float = 14f,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val revealState = LocalRevealPointer.current
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    var originInWindow by remember { mutableStateOf(Offset.Zero) }
+
     val borderBrush = remember(bundle.specularTopBorder, bundle.specularBottomBorder) {
         Brush.verticalGradient(
             colors = listOf(bundle.specularTopBorder, bundle.specularBottomBorder),
         )
     }
+
     Box(
         modifier = modifier
+            .onGloballyPositioned { coords ->
+                originInWindow = coords.positionInWindow()
+            }
             .clip(shape)
-            .background(backgroundColor)
-            .border(width = 1.dp, brush = borderBrush, shape = shape),
+            .drawWithContent {
+                val effect = sharedLiquidGlassEffect
+                val useLiquid = revealState.liquidGlassEnabled && effect != null && size.width > 4f && size.height > 4f
+                if (useLiquid) {
+                    val safeEffect = effect!!
+                    val radiusPx = (cornerRadius.toPx()).coerceAtMost(minOf(size.width, size.height) * 0.5f)
+                    val sigma = (frostRadius.toPx() * 0.65f).coerceAtLeast(0.5f)
+                    val blurFilter = ImageFilter.makeBlur(sigma, sigma, FilterTileMode.CLAMP)
+                    val builder = RuntimeShaderBuilder(safeEffect).apply {
+                        uniform("uSize", size.width, size.height)
+                        uniform("uCornerRadius", radiusPx)
+                        uniform("uBezelWidth", 22f * density)
+                        uniform("uRefract", refractStrength * density)
+                        uniform("uDispersion", 0.14f)
+                        uniform(
+                            "uTintColor",
+                            backgroundColor.red,
+                            backgroundColor.green,
+                            backgroundColor.blue,
+                            (backgroundColor.alpha * 0.78f).coerceIn(0.18f, 0.88f),
+                        )
+                        uniform("uLightMode", if (bundle.mode == com.agentmanager.model.ThemeMode.LIGHT) 1f else 0f)
+                        val ptr = revealState.positionInWindow
+                        if (revealState.enabled && ptr.isSpecified) {
+                            val localPtr = ptr - originInWindow
+                            uniform("uPointer", localPtr.x, localPtr.y)
+                        } else {
+                            uniform("uPointer", -9999f, -9999f)
+                        }
+                    }
+                    val liquidFilter = ImageFilter.makeRuntimeShader(builder, "content", blurFilter)
+                    try {
+                        drawIntoCanvas { canvas ->
+                            val skia = canvas.skiaCanvas
+                            val saveCount = skia.save()
+                            try {
+                                skia.clipRRect(SkiaRRect.makeXYWH(0f, 0f, size.width, size.height, radiusPx), true)
+                                val bounds = SkiaRect.makeWH(size.width, size.height)
+                                skia.saveLayer(SkiaCanvas.SaveLayerRec(bounds = bounds, backdrop = liquidFilter))
+                                skia.restore()
+                            } finally {
+                                skia.restoreToCount(saveCount)
+                            }
+                        }
+                    } finally {
+                        liquidFilter.close()
+                        blurFilter.close()
+                    }
+                } else {
+                    drawRect(color = backgroundColor)
+                }
+                drawContent()
+            }
+            .then(
+                if (!revealState.liquidGlassEnabled) {
+                    Modifier.border(width = 1.dp, brush = borderBrush, shape = shape)
+                } else {
+                    Modifier
+                },
+            ),
         content = content,
     )
 }

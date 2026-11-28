@@ -388,6 +388,15 @@ fun SettingsDialog(
 
                 HorizontalDivider(color = bundle.subtleBorder)
 
+                SettingRow("液态玻璃光学折射（Liquid Glass）") {
+                    Switch(
+                        checked = settings.liquidGlassEnabled,
+                        onCheckedChange = { enabled ->
+                            onUpdateSettings { it.copy(liquidGlassEnabled = enabled) }
+                        },
+                    )
+                }
+
                 SettingRow("指针动态打光（Fluent Reveal）") {
                     Switch(
                         checked = settings.pointerRevealEnabled,
