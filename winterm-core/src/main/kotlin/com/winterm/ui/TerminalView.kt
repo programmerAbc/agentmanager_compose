@@ -35,6 +35,7 @@ import androidx.compose.ui.draganddrop.awtTransferable
 import androidx.compose.ui.draganddrop.dragData
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -144,6 +145,7 @@ fun TerminalView(
     var lastImeCommitTimeMs by remember { mutableLongStateOf(0L) }
     var hoveredUrl by remember(session) { mutableStateOf<String?>(null) }
     var isFileDragOver by remember(session) { mutableStateOf(false) }
+    var isTerminalFocused by remember(session) { mutableStateOf(false) }
     var snapshot by remember(session) { mutableStateOf(session.engine.captureViewportSnapshot()) }
 
     val imeHandler = remember(session, textInputService) {
@@ -169,8 +171,10 @@ fun TerminalView(
         }
     }
 
-    DisposableEffect(imeHandler, isInputEnabled) {
-        if (isInputEnabled) {
+    val activeInput = isInputEnabled && isTerminalFocused
+
+    DisposableEffect(imeHandler, activeInput) {
+        if (activeInput) {
             imeHandler.start()
         } else {
             imeHandler.stop()
@@ -213,8 +217,8 @@ fun TerminalView(
     }
 
     // 实时同步光标像素矩形给 Windows IME
-    LaunchedEffect(snapshot.cursor.col, snapshot.cursor.row, viewOffsetInWindow, fontManager, density, isInputEnabled) {
-        if (isInputEnabled) {
+    LaunchedEffect(snapshot.cursor.col, snapshot.cursor.row, viewOffsetInWindow, fontManager, density, activeInput) {
+        if (activeInput) {
             val left = viewOffsetInWindow.x + (paddingLeft + snapshot.cursor.col * fontManager.cellWidth) * density
             val top = viewOffsetInWindow.y + (paddingTop + snapshot.cursor.row * fontManager.cellHeight) * density
             val right = left + fontManager.cellWidth * density
@@ -336,9 +340,9 @@ fun TerminalView(
         }
     }
 
-    // 窗口级 AWT 键盘拦截（仅当本标签激活且未打开搜索框时生效）
-    DisposableEffect(session, hostWindow, imeHandler, isInputEnabled) {
-        if (!isInputEnabled) {
+    // 窗口级 AWT 键盘拦截（仅当本终端实际拥有焦点且允许输入时生效）
+    DisposableEffect(session, hostWindow, imeHandler, activeInput) {
+        if (!activeInput) {
             return@DisposableEffect onDispose {}
         }
         val kfm = KeyboardFocusManager.getCurrentKeyboardFocusManager()
@@ -462,6 +466,14 @@ fun TerminalView(
             modifier = Modifier
                 .fillMaxSize()
                 .focusRequester(focusRequester)
+                .onFocusChanged { state ->
+                    val focused = state.isFocused
+                    isTerminalFocused = focused
+                    // 失焦瞬间同步释放平台 IME（早于 BasicTextField 获取焦点后的 startInput），防止跨帧 disableInput 误杀搜索框输入法
+                    if (!focused) {
+                        imeHandler.stop()
+                    }
+                }
                 .focusable()
                 .pointerHoverIcon(if (hoveredUrl != null) PointerIcon.Hand else PointerIcon.Text)
                 .onGloballyPositioned { coords ->
@@ -611,10 +623,10 @@ fun TerminalView(
                 selection = selectionManager.selection,
                 paddingLeft = paddingLeft,
                 paddingTop = paddingTop,
-                cursorVisibleBlink = blink,
+                cursorVisibleBlink = activeInput && blink,
                 preferredCursorShape = preferredCursorShape,
                 transparentBackground = transparentBackground,
-                preeditText = currentPreedit,
+                preeditText = if (activeInput) currentPreedit else "",
                 searchMatches = searchMatches,
                 currentMatchIndex = currentMatchIndex,
             )

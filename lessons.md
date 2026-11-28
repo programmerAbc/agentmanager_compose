@@ -51,3 +51,13 @@ Porcelain v1 格式依赖每条记录前两个字符精确表达暂存区 (`X`) 
 改用 Compose Multiplatform 原生 `Modifier.dragAndDropTarget(...)` 挂在 `TerminalView` 根容器上，通过 `event.awtTransferable`（`DataFlavor.javaFileListFlavor`）与 `DragData.FilesList` 读取文件列表，并借助 `FileDropFormatter.formatPaths` 写入当前光标位置，同时提供拖入高亮边框反馈。
 ### Prevention
 Compose Multiplatform Desktop 下的文件拖拽统一使用 `Modifier.dragAndDropTarget`，避免直接设置 `JFrame.dropTarget`。
+
+## Lesson: Compose Desktop 终端 ImeHandler 必须在 onFocusChanged 失焦瞬间同步 stop()
+### Problem
+焦点从终端切换到侧边栏 `BasicTextField` 搜索框后，中文拼音输入法候选框停在搜索框下方，但拼音组合态（`preeditText`）依然落入终端或搜索框无法触发中文输入法。
+### Root Cause
+`TerminalView` 的 `ImeHandler` 使用旧 `LocalTextInputService`（`DesktopTextInputService`），而 `BasicTextField` 使用 `PlatformTextInputModifierNode`（`DesktopTextInputService2`）。如果等到下一帧重组才通过 `DisposableEffect` 调 `imeHandler.stop()`，则 `BasicTextField` 已先一步调了 `component.enableInput()`，随后 `DesktopTextInputService.stopInput()` 会再调 `component.disableInput()` 误杀搜索框 IME；同时未以 `isTerminalFocused` 门控会导致失焦后仍持有 IME 会话。
+### Solution
+在 `TerminalView` 的 `Canvas` 上通过 `.onFocusChanged` 维护 `isTerminalFocused`，并在 `!focused` 的同一同步回调中立刻调用 `imeHandler.stop()`（早于 `BasicTextField` 获焦时的 `startInput`）；同时用 `activeInput = isInputEnabled && isTerminalFocused` 统一门控 `ImeHandler`、光标矩形上报和 AWT `KeyEventDispatcher`，并在 `ImeHandler.handleEditCommands` 开头增加 `if (session == null) return` 兜底。
+### Prevention
+凡是自定义 `Canvas` 接入 `LocalTextInputService` 的组件，必须绑定自身 `.onFocusChanged` 并在失焦瞬间同步释放 `TextInputSession`，不可仅靠父级布尔状态跨帧释放。

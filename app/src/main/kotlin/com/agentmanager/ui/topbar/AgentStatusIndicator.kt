@@ -140,10 +140,10 @@ fun MorphingWorkingIndicator(
         label = "base-rotation",
     )
 
-    // 每 ~1.05 秒以舒缓果冻弹簧形变到下一个饱满几何体（停顿 380ms 让每个造型清晰可读）
+    // 每 ~1.0 秒以果冻弹簧连续形变到下一个饱满几何体：
+    // 先完成 0->1 形变（含弹簧过冲），在目标造型上自然停顿 320ms，再在同一帧把 (step, 1f) 无缝交接为 (step+1, 0f)，零跳变。
     LaunchedEffect(Unit) {
         while (true) {
-            morphProgress.snapTo(0f)
             morphProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
@@ -151,12 +151,13 @@ fun MorphingWorkingIndicator(
                     stiffness = 110f,
                 ),
             )
-            shapeIndex = (shapeIndex + 1) % shapeCount
-            delay(380L)
+            delay(320L)
+            shapeIndex += 1
+            morphProgress.snapTo(0f)
         }
     }
 
-    val fromRadii = MD3_EXPRESSIVE_SHAPES[shapeIndex]
+    val fromRadii = MD3_EXPRESSIVE_SHAPES[shapeIndex % shapeCount]
     val toRadii = MD3_EXPRESSIVE_SHAPES[(shapeIndex + 1) % shapeCount]
     val path = remember { Path() }
 

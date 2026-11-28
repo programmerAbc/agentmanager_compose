@@ -337,8 +337,9 @@ fun Sidebar(
                                 .fillMaxWidth()
                                 .focusRequester(searchFocusRequester)
                                 .onFocusChanged {
-                                    searchFocused = it.isFocused
-                                    onSearchFocusChanged(it.isFocused)
+                                    val focused = it.hasFocus
+                                    searchFocused = focused
+                                    onSearchFocusChanged(focused)
                                 }
                                 .onPreviewKeyEvent { ev ->
                                     if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false

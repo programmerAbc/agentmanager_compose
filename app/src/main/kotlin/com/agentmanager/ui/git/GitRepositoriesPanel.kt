@@ -175,7 +175,7 @@ fun GitRepositoriesPanel(
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .onFocusChanged { onSearchFocusChanged(it.isFocused) },
+                            .onFocusChanged { onSearchFocusChanged(it.hasFocus) },
                     )
                 }
                 if (search.isNotEmpty()) {

@@ -60,6 +60,7 @@ class ImeHandler(
     }
 
     private fun handleEditCommands(commands: List<EditCommand>) {
+        if (session == null) return
         var changed = false
         for (cmd in commands) {
             when (cmd) {
