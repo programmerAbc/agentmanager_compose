@@ -36,6 +36,7 @@ class FontManager(
     val boldFont: Font
     val italicFont: Font
     val boldItalicFont: Font
+    private val emojiFont: Font?
 
     /** 逻辑像素单元格宽度（已对齐物理像素网格） */
     val cellWidth: Float
@@ -58,6 +59,7 @@ class FontManager(
         boldFont = createFont(resolvedFamily, FontStyle.BOLD)
         italicFont = createFont(resolvedFamily, FontStyle.ITALIC)
         boldItalicFont = createFont(resolvedFamily, FontStyle.BOLD_ITALIC)
+        emojiFont = createOptionalFont("Segoe UI Emoji", FontStyle.NORMAL)
 
         val rawAdvance = regularFont.measureTextWidth("M").coerceAtLeast(6f)
         val metrics = regularFont.metrics
@@ -120,6 +122,20 @@ class FontManager(
         }
     }
 
+    private fun createOptionalFont(family: String, style: FontStyle): Font? {
+        val tf = fontMgr.matchFamilyStyle(family, style) ?: return null
+        ownedTypefaces += tf
+        return Font(tf, fontSizePx).apply {
+            isSubpixel = true
+            edging = FontEdging.SUBPIXEL_ANTI_ALIAS
+            hinting = FontHinting.SLIGHT
+            ownedFonts += this
+        }
+    }
+
+    private fun isColorEmojiRange(codePoint: Int): Boolean =
+        codePoint in 0x1F300..0x1FAFF || codePoint in 0x1F1E6..0x1F1FF
+
     fun primaryFont(bold: Boolean, italic: Boolean): Font = when {
         bold && italic -> boldItalicFont
         bold -> boldFont
@@ -139,6 +155,16 @@ class FontManager(
             val res = GlyphResolution(primary, primaryGlyph)
             putCache(cacheKey, res)
             return res
+        }
+
+        // Emoji 码点优先走 Segoe UI Emoji（彩色），避免因先命中 Segoe UI Symbol 而退化成单色线框图标
+        if (isColorEmojiRange(codePoint) && emojiFont != null) {
+            val eg = emojiFont.getUTF32Glyph(codePoint)
+            if (eg != 0.toShort()) {
+                val res = GlyphResolution(emojiFont, eg)
+                putCache(cacheKey, res)
+                return res
+            }
         }
 
         // 检查已有回退字体列表
