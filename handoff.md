@@ -27,7 +27,7 @@
 - `cmd.exe /c winterm-core\native\jni\build_jni.bat`：**通过**（MSVC x64 零警告编译 `winterm_native.dll`）。
 - `.\gradlew.bat test --rerun-tasks`：**通过**（`:winterm-core:test` 与 `:app:test` 全绿，包含 `ConPtyEnvTest` 真实 ConPTY 自定义环境变量块透传、`FuzzyMatcherTest`、`ActiveListTest`、`AgentStatusTrackerTest`、`GitRepositoryMonitorTest`、`StorageTest`）。
 - `.\gradlew.bat :app:createReleaseDistributable`：**通过**（ProGuard 7.6.1 优化 + jpackage 打包，产出 `app\build\compose\binaries\main-release\app\AgentManagerCompose\AgentManagerCompose.exe`）。
-- `.\gradlew.bat :app:packageReleaseExe`：**通过**（产出 Windows 安装包 `AgentManagerCompose-2.0.2.exe` 并拷贝至 `D:\agnent_manager_release\AgentManagerCompose-2.0.2.exe`，恢复清爽高光描边毛玻璃 `GlassContainer`，保留极光着色器三角分布 IGN 抗暗部色带 + 微软 `Fluent Reveal` 指针动态打光 + Gemini 烟雾起伏极光垂幕）。
+- `.\gradlew.bat :app:packageReleaseExe`：**通过**（产出 Windows 安装包 `AgentManagerCompose-2.0.3.exe` 并拷贝至 `D:\agnent_manager_release\AgentManagerCompose-2.0.3.exe`，将极光烟雾 fBM 升级为 100% 解析 C∞ 旋转波湍流彻底根除 GPU 硬件网格割裂线，保留清爽高光描边毛玻璃、微软 `Fluent Reveal` 指针动态打光与全部核心功能）。
 
 ## Resume Context
 AgentManager Compose 已完成对标 Electron 1.9.2 的全量代码实现与单元/JNI 集成测试。下一步可直接运行 `.\gradlew.bat :app:run` 实机体验，或根据实际使用反馈做细节微调与打包。

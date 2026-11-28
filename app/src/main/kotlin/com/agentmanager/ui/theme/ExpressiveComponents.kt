@@ -134,37 +134,23 @@ uniform float uDepth;
 uniform float uIntensity;
 uniform float uSpeed;
 
-float hash(float2 p) {
-    return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453123);
-}
-
-// 超顺滑五次 Hermite 噪声（零锯齿、零块状感）
-float noise(float2 p) {
-    float2 i = floor(p);
-    float2 f = fract(p);
-    float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    float a = hash(i);
-    float b = hash(i + float2(1.0, 0.0));
-    float c = hash(i + float2(0.0, 1.0));
-    float d = hash(i + float2(1.0, 1.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-
-// Interleaved Gradient Noise（IGN）：在任意屏幕分辨率下均无精度退化，彻底消除暗部 8-bit 色带割裂
+// Interleaved Gradient Noise（IGN）：在任意屏幕分辨率下均无精度退化，彻底消除暗部 8-bit 色带
 float ign(float2 p) {
     float3 magic = float3(0.06711056, 0.00583715, 52.9829189);
     return fract(magic.z * fract(dot(p, magic.xy)));
 }
 
-// 3 层低频丝绒烟气 fBM（带旋转打破网格轴向）
+// 100% 解析 C∞ 无缝丝绒烟气湍流（零 floor/fract/hash 整数网格边界，任何显卡驱动下绝不产生锋利割裂线）
 float fbm(float2 p) {
     float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
     float v = 0.0;
-    float a = 0.54;
-    for (int i = 0; i < 3; i++) {
-        v += a * noise(p);
-        p = rot * p * 2.02 + float2(1.7, 9.2);
-        a *= 0.48;
+    float a = 0.50;
+    float2 q = p * 2.15;
+    for (int i = 0; i < 4; i++) {
+        float w = sin(q.x) * cos(q.y * 0.92 + 0.6) + 0.5 * sin(q.x * 0.72 - q.y * 1.14 + 1.3);
+        v += a * (w * 0.34 + 0.5);
+        q = rot * q * 1.68 + float2(1.73, 2.91);
+        a *= 0.52;
     }
     return v;
 }
