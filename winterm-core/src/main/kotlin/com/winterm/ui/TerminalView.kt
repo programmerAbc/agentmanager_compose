@@ -114,6 +114,7 @@ fun TerminalView(
     currentMatchIndex: Int = -1,
     onCtrlClickLink: ((url: String) -> Unit)? = null,
     onCtrlClickCell: ((absRow: Int, col: Int) -> Boolean)? = null,
+    onCanCtrlClickCell: ((absRow: Int, col: Int) -> Boolean)? = null,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current.density
@@ -144,6 +145,7 @@ fun TerminalView(
     var lastCanvasSize by remember { mutableStateOf(IntSize.Zero) }
     var lastImeCommitTimeMs by remember { mutableLongStateOf(0L) }
     var hoveredUrl by remember(session) { mutableStateOf<String?>(null) }
+    var hoveredFileCell by remember(session) { mutableStateOf(false) }
     var isFileDragOver by remember(session) { mutableStateOf(false) }
     var isTerminalFocused by remember(session) { mutableStateOf(false) }
     var snapshot by remember(session) { mutableStateOf(session.engine.captureViewportSnapshot()) }
@@ -475,7 +477,7 @@ fun TerminalView(
                     }
                 }
                 .focusable()
-                .pointerHoverIcon(if (hoveredUrl != null) PointerIcon.Hand else PointerIcon.Text)
+                .pointerHoverIcon(if (hoveredUrl != null || hoveredFileCell) PointerIcon.Hand else PointerIcon.Text)
                 .onGloballyPositioned { coords ->
                     viewOffsetInWindow = coords.positionInWindow()
                 }
@@ -550,10 +552,13 @@ fun TerminalView(
                                 }
                             }
                             PointerEventType.Move -> {
-                                hoveredUrl = if (ctrlHeld && !change.pressed) {
-                                    session.engine.findUrlAt(absRow, col)
+                                if (ctrlHeld && !change.pressed) {
+                                    val url = session.engine.findUrlAt(absRow, col)
+                                    hoveredUrl = url
+                                    hoveredFileCell = url == null && (onCanCtrlClickCell?.invoke(absRow, col) == true)
                                 } else {
-                                    null
+                                    hoveredUrl = null
+                                    hoveredFileCell = false
                                 }
                                 if (reportMouse) {
                                     val shouldSend = mouseMode == MouseTrackingMode.ANY_EVENT ||
@@ -569,6 +574,7 @@ fun TerminalView(
                             }
                             PointerEventType.Exit -> {
                                 hoveredUrl = null
+                                hoveredFileCell = false
                             }
                             PointerEventType.Release -> {
                                 if (reportMouse) {

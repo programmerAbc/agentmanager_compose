@@ -119,6 +119,10 @@ fun TerminalArea(
                                         false
                                     }
                                 },
+                                onCanCtrlClickCell = { absRow, col ->
+                                    val line = managedTerminal.session.engine.extractText(absRow, 0, absRow, managedTerminal.session.engine.cols - 1)
+                                    LinkOpener.findExistingPathAt(line, col, project.path) != null
+                                },
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }

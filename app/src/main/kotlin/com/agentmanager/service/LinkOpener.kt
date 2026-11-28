@@ -20,8 +20,10 @@ object LinkOpener {
         "msi", "msp", "msc", "scr", "pif", "com", "cpl", "lnk", "reg", "hta", "jar",
     )
 
-    // 匹配 Windows 绝对路径或相对路径（可带 :line / :line:col / #L20）
-    private val PATH_TOKEN_REGEX = Regex("""(?:[A-Za-z]:[\\/][^\s"'<>|()\[\]]+|[A-Za-z0-9._-]+(?:[\\/][A-Za-z0-9._-]+)+(?::\d+(?::\d+)?)?(?:#L\d+)?|[A-Za-z0-9._-]+\.[A-Za-z0-9]{1,8}(?::\d+(?::\d+)?)?(?:#L\d+)?)""")
+    // 匹配 Windows 绝对路径或相对路径（支持中文/Unicode 目录与文件名，可带 :line / :line:col / #L20）
+    private val PATH_TOKEN_REGEX = Regex(
+        """(?:[A-Za-z]:[\\/][^\s"'<>|()\[\]{}，。；！？、“”‘’（）【】《》]+|[^\s"'<>|()\[\]{}:：，。；！？、“”‘’（）【】《》]+(?:[\\/][^\s"'<>|()\[\]{}，。；！？、“”‘’（）【】《》]+)+(?::\d+(?::\d+)?)?(?:#L\d+)?|[^\s"'<>|()\[\]{}:：，。；！？、“”‘’（）【】《》/\\]+\.[A-Za-z0-9]{1,8}(?::\d+(?::\d+)?)?(?:#L\d+)?)"""
+    )
 
     fun openUrl(rawUrl: String): Result<Unit> = runCatching {
         val url = if (rawUrl.startsWith("www.", ignoreCase = true)) "https://$rawUrl" else rawUrl.trim()
@@ -85,13 +87,16 @@ object LinkOpener {
         }
     }
 
-    /** 从终端一行文本的指定列位置提取存在的本机文件路径 */
+    /** 从终端一行文本的指定显示列位置提取存在的本机文件路径（正确处理中文/宽字符 2 列宽度映射） */
     fun findExistingPathAt(lineText: String, col: Int, projectDir: String): String? {
         if (lineText.isBlank() || col < 0) return null
         val baseDir = runCatching { Paths.get(projectDir) }.getOrNull() ?: return null
+        val colOffsets = buildDisplayColumnOffsets(lineText)
         for (match in PATH_TOKEN_REGEX.findAll(lineText)) {
-            if (col in match.range) {
-                val candidate = stripLineSuffix(match.value.trimEnd('.', ',', ';', ':', ')', ']', '}'))
+            val startCol = colOffsets[match.range.first]
+            val endColExclusive = colOffsets[match.range.last + 1]
+            if (col in startCol until endColExclusive) {
+                val candidate = stripLineSuffix(match.value.trimEnd('.', ',', ';', ':', ')', ']', '}', '。', '，', '；', '：'))
                 if (candidate.startsWith("\\\\") || candidate.startsWith("//")) continue
                 val resolved = runCatching {
                     val p = Paths.get(candidate)
@@ -103,6 +108,45 @@ object LinkOpener {
             }
         }
         return null
+    }
+
+    /** 为字符串每个 UTF-16 下标计算对应的终端显示列偏移（中文/全角/Emoji 占 2 列，ASCII 占 1 列） */
+    internal fun buildDisplayColumnOffsets(text: String): IntArray {
+        val offsets = IntArray(text.length + 1)
+        var col = 0
+        var i = 0
+        while (i < text.length) {
+            offsets[i] = col
+            val cp = text.codePointAt(i)
+            val charCount = Character.charCount(cp)
+            val width = displayWidthOf(cp)
+            if (charCount == 2 && i + 1 < text.length) {
+                offsets[i + 1] = col
+            }
+            col += width
+            i += charCount
+        }
+        offsets[text.length] = col
+        return offsets
+    }
+
+    private fun displayWidthOf(cp: Int): Int {
+        if (cp < 0x20 || cp == 0x7F) return 0
+        if (cp < 0x7F) return 1
+        // 常见 CJK、全角符号与 Emoji 宽字符（占 2 终端列）
+        return when {
+            cp in 0x1100..0x115F -> 2
+            cp in 0x2E80..0xA4CF && cp != 0x303F -> 2
+            cp in 0xAC00..0xD7A3 -> 2
+            cp in 0xF900..0xFAFF -> 2
+            cp in 0xFE10..0xFE19 -> 2
+            cp in 0xFE30..0xFE6F -> 2
+            cp in 0xFF00..0xFF60 -> 2
+            cp in 0xFFE0..0xFFE6 -> 2
+            cp in 0x1F300..0x1FAFF -> 2
+            cp in 0x20000..0x3FFFD -> 2
+            else -> 1
+        }
     }
 
     fun stripLineSuffix(raw: String): String {
