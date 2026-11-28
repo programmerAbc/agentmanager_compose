@@ -414,7 +414,7 @@ fun main() {
                         )
 
                     Box(modifier = workspaceModifier) {
-                        AmbientMeshBackground(bundle = themeBundle)
+                        AmbientMeshBackground(bundle = themeBundle, aurora = settings.auroraConfig)
 
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                                 val isNarrowWindow = maxWidth <= 1160.dp

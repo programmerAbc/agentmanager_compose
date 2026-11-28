@@ -385,6 +385,67 @@ fun SettingsDialog(
                     )
                 }
 
+                HorizontalDivider(color = bundle.subtleBorder)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SectionTitle("极光背景（Gemini 烟雾垂幕）")
+                    ExpressivePillButton(
+                        onClick = {
+                            onUpdateSettings {
+                                it.copy(
+                                    auroraUndulate = AppSettings.DEFAULT_AURORA_UNDULATE,
+                                    auroraCurtain = AppSettings.DEFAULT_AURORA_CURTAIN,
+                                    auroraDepth = AppSettings.DEFAULT_AURORA_DEPTH,
+                                    auroraIntensity = AppSettings.DEFAULT_AURORA_INTENSITY,
+                                    auroraSpeed = AppSettings.DEFAULT_AURORA_SPEED,
+                                )
+                            }
+                        },
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        height = 30.dp,
+                        horizontalPadding = 12.dp,
+                        restCornerRadius = 15.dp,
+                    ) {
+                        Text("恢复默认", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+
+                AuroraSliderRow(
+                    label = "边缘起伏 / 烟雾感",
+                    value = settings.auroraUndulate.toFloat(),
+                    range = 0.0f..1.6f,
+                    onChange = { v -> onUpdateSettings { it.copy(auroraUndulate = (v * 20).roundToInt() / 20.0) } },
+                )
+                AuroraSliderRow(
+                    label = "纵向极光垂幕纹理",
+                    value = settings.auroraCurtain.toFloat(),
+                    range = 0.0f..1.5f,
+                    onChange = { v -> onUpdateSettings { it.copy(auroraCurtain = (v * 20).roundToInt() / 20.0) } },
+                )
+                AuroraSliderRow(
+                    label = "顶部垂落深度",
+                    value = settings.auroraDepth.toFloat(),
+                    range = 0.35f..0.82f,
+                    onChange = { v -> onUpdateSettings { it.copy(auroraDepth = (v * 50).roundToInt() / 50.0) } },
+                )
+                AuroraSliderRow(
+                    label = "亮度强度",
+                    value = settings.auroraIntensity.toFloat(),
+                    range = 0.35f..1.25f,
+                    onChange = { v -> onUpdateSettings { it.copy(auroraIntensity = (v * 20).roundToInt() / 20.0) } },
+                )
+                AuroraSliderRow(
+                    label = "流动速度",
+                    value = settings.auroraSpeed.toFloat(),
+                    range = 0.2f..2.5f,
+                    onChange = { v -> onUpdateSettings { it.copy(auroraSpeed = (v * 10).roundToInt() / 10.0) } },
+                )
+
                 OutlinedTextField(
                     value = customSeedInput,
                     onValueChange = {
@@ -762,5 +823,29 @@ private fun SettingRow(
     ) {
         Text(text = label, fontSize = 14.5.sp, color = MaterialTheme.colorScheme.onSurface)
         control()
+    }
+}
+
+@Composable
+private fun AuroraSliderRow(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit,
+) {
+    Column {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                "%.2f".format(value),
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onChange,
+            valueRange = range,
+        )
     }
 }

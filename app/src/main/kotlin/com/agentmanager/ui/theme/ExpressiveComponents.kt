@@ -119,18 +119,48 @@ uniform float2 iResolution;
 uniform float iTime;
 uniform float3 uBaseColor;
 uniform float uLightMode; // 0.0 = 深色/纯黑, 1.0 = 浅色白底
+uniform float uUndulate;
+uniform float uCurtain;
+uniform float uDepth;
+uniform float uIntensity;
+uniform float uSpeed;
 
 float hash(float2 p) {
     return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453123);
 }
 
-// 1:1 还原视频 00:06-00:11 的 Google Gemini 吸顶四色流转：钴蓝 → 翠绿 → 琥珀金 → 珊瑚紫红 → 钴蓝
+// 超顺滑五次 Hermite 噪声（零锯齿、零块状感）
+float noise(float2 p) {
+    float2 i = floor(p);
+    float2 f = fract(p);
+    float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    float a = hash(i);
+    float b = hash(i + float2(1.0, 0.0));
+    float c = hash(i + float2(0.0, 1.0));
+    float d = hash(i + float2(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+// 3 层低频丝绒烟气 fBM（带旋转打破网格轴向）
+float fbm(float2 p) {
+    float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
+    float v = 0.0;
+    float a = 0.54;
+    for (int i = 0; i < 3; i++) {
+        v += a * noise(p);
+        p = rot * p * 2.02 + float2(1.7, 9.2);
+        a *= 0.48;
+    }
+    return v;
+}
+
+// 1:1 对齐 Gemini App 思考态四色吸顶流转：钴蓝 → 翠绿 → 琥珀金 → 珊瑚紫红 → 钴蓝
 float3 geminiPalette(float phase) {
     float p = fract(phase) * 4.0;
-    float3 cBlue  = float3(0.08, 0.34, 1.00);
-    float3 cGreen = float3(0.04, 0.62, 0.24);
-    float3 cAmber = float3(0.86, 0.60, 0.04);
-    float3 cCoral = float3(0.78, 0.20, 0.38);
+    float3 cBlue  = float3(0.07, 0.34, 1.00);
+    float3 cGreen = float3(0.03, 0.66, 0.28);
+    float3 cAmber = float3(0.88, 0.62, 0.04);
+    float3 cCoral = float3(0.80, 0.20, 0.42);
 
     if (p < 1.0) return mix(cBlue,  cGreen, smoothstep(0.0, 1.0, p));
     if (p < 2.0) return mix(cGreen, cAmber, smoothstep(0.0, 1.0, p - 1.0));
@@ -139,37 +169,66 @@ float3 geminiPalette(float phase) {
 }
 
 half4 main(float2 fragCoord) {
+    // Skia 坐标系：y=0 在顶部，y=1 在底部
     float2 uv = fragCoord / max(iResolution, float2(1.0));
+    float t = iTime * uSpeed;
 
-    // 优雅从容的常驻流转节奏（约 12 秒完整流转四色，久看不晕）
-    float cyclePhase = iTime * 0.085;
-    float drift = iTime * 0.40;
-
+    // 1. 四色流转（主色 + 错相邻色 + 深层底雾）
+    float cyclePhase = t * 0.085;
     float3 mainColor = geminiPalette(cyclePhase);
-    float3 auxColor  = geminiPalette(cyclePhase + 0.14);
+    float3 auxColor  = geminiPalette(cyclePhase + 0.16);
+    float3 deepColor = geminiPalette(cyclePhase - 0.10) * 0.65;
 
-    // 吸顶天鹅绒大气极光：柔和克制地紧贴顶部倾泻，下半屏干净没入纯黑，不干扰终端文字阅读
-    float tx1 = (uv.x - (0.48 + 0.14 * sin(drift * 0.65))) * 1.15;
-    float ty1 = (uv.y - 0.0) * 2.05;
-    float topMain = exp(-(tx1 * tx1 * 2.1 + ty1 * ty1 * 3.4));
+    // 2. 低频域扭曲（Domain Warping）：制造轻盈翻涌的烟气流动感
+    float2 smokeCoord = float2(uv.x * 2.15, uv.y * 1.45);
+    float warpX = fbm(smokeCoord + float2(t * 0.14, -t * 0.09)) - 0.5;
+    float warpY = fbm(smokeCoord * 1.15 + float2(-t * 0.11, t * 0.12) + 4.3) - 0.5;
+    float2 warpedUv = uv + float2(warpX * 0.16, warpY * 0.14) * uUndulate;
 
-    float tx2 = (uv.x - (0.70 + 0.12 * cos(drift * 0.55))) * 1.25;
-    float ty2 = (uv.y - 0.10) * 2.25;
-    float topAux = exp(-(tx2 * tx2 * 2.6 + ty2 * ty2 * 3.9));
+    // 3. 顶部极光下边缘有机波浪起伏（双叶垂落 + 烟气缺口）
+    float wave1 = sin(uv.x * 4.2 + t * 0.48) * 0.075;
+    float wave2 = cos(uv.x * 7.6 - t * 0.34 + 1.4) * 0.045;
+    float smokeEdge = (fbm(float2(uv.x * 2.4 + t * 0.16, t * 0.10)) - 0.48) * 0.24;
+    float edgeDepth = uDepth + (wave1 + wave2 + smokeEdge) * uUndulate;
 
-    // 收束在顶部区域（y > 0.58 归零），保持极佳的文字对比度
-    float topMask = smoothstep(0.60, 0.06, uv.y);
-    topMain *= topMask;
-    topAux  *= topMask;
+    float primaryVeil = smoothstep(edgeDepth + 0.18, 0.02, warpedUv.y);
+    primaryVeil = pow(clamp(primaryVeil, 0.0, 1.0), 1.35);
 
-    float3 topLight = mainColor * (topMain * 0.46) + auxColor * (topAux * 0.26);
+    // 第二层错位烟雾副幕
+    float smokeEdge2 = (fbm(float2(uv.x * 2.9 - t * 0.13 + 7.1, t * 0.12)) - 0.5) * 0.26;
+    float edgeDepth2 = uDepth * 0.88 + (cos(uv.x * 5.0 - t * 0.42) * 0.07 + smokeEdge2) * uUndulate;
+    float auxVeil = smoothstep(edgeDepth2 + 0.20, 0.04, warpedUv.y + warpY * 0.06 * uUndulate);
+    auxVeil = pow(clamp(auxVeil, 0.0, 1.0), 1.55);
+
+    // 4. 纵向极光垂幕光柱褶皱
+    float curtainNoise1 = fbm(float2(warpedUv.x * 3.4 + t * 0.13, warpedUv.y * 0.75 - t * 0.11));
+    float curtainNoise2 = fbm(float2(warpedUv.x * 5.2 - t * 0.10 + 3.2, warpedUv.y * 0.95 - t * 0.14));
+    float curtainFolds = mix(1.0, 0.48 + 0.95 * smoothstep(0.22, 0.82, curtainNoise1 * 0.65 + curtainNoise2 * 0.35), uCurtain * 0.85);
+
+    float wisp = smoothstep(0.32, 0.78, fbm(float2(warpedUv.x * 3.8 - t * 0.15, warpedUv.y * 2.1 - t * 0.12)));
+    float edgeBand = primaryVeil * (1.0 - smoothstep(0.0, 0.38, uv.y) * 0.25);
+
+    float xGlow = 0.72 + 0.28 * exp(-pow((uv.x - (0.50 + 0.18 * sin(t * 0.25))) * 1.4, 2.0));
+
+    // 5. 体积感混色
+    float3 topLight = float3(0.0);
+    topLight += deepColor * (primaryVeil * 0.32);
+    topLight += mainColor * (edgeBand * curtainFolds * xGlow * 0.56);
+    topLight += auxColor  * (auxVeil * (0.45 + 0.55 * wisp) * 0.32);
+
+    float topCrown = exp(-uv.y * 6.5) * (0.55 + 0.45 * curtainNoise1);
+    topLight += mix(mainColor, float3(0.92, 0.96, 1.0), 0.28) * (topCrown * 0.16);
+
+    topLight *= uIntensity;
+    topLight *= smoothstep(0.92, 0.32, uv.y);
 
     float3 col;
     if (uLightMode > 0.5) {
-        float lum = clamp(length(topLight) * 0.45, 0.0, 0.42);
+        float lum = clamp(length(topLight) * 0.48, 0.0, 0.46);
         col = mix(uBaseColor, mix(float3(1.0), mainColor, 0.48), lum);
     } else {
         col = uBaseColor + topLight;
+        col = col / (1.0 + col * 0.35);
     }
 
     // 亚像素微抖动消除 8-bit 色彩断层
@@ -181,13 +240,14 @@ half4 main(float2 fragCoord) {
 """.trimIndent()
 
 /**
- * Gemini App 原版常驻吸顶天鹅绒四色极光着色器（SkSL GPU Fragment Shader）：
- * - 极净天鹅绒高斯衰减光晕紧贴顶部向下倾泻，下半屏自然没入纯黑；
- * - 持续平滑循环 Google Gemini 四色光谱（钴蓝 → 翠绿 → 琥珀金 → 珊瑚红 → 钴蓝）。
+ * Gemini App 思考态吸顶极光垂幕 + 烟气起伏着色器（SkSL GPU Fragment Shader）：
+ * - 低频 3 层域扭曲丝绒 fBM 雕塑有机起伏的下边缘与纵向极光垂幕；
+ * - 支持在设置面板中实时调节边缘起伏、垂幕纹理、垂落深度、亮度与速度。
  */
 @Composable
 fun AmbientMeshBackground(
     bundle: AppThemeBundle,
+    aurora: com.agentmanager.model.AuroraConfig = com.agentmanager.model.AuroraConfig.Default,
     modifier: Modifier = Modifier,
 ) {
     val runtimeEffect = remember {
@@ -224,6 +284,11 @@ fun AmbientMeshBackground(
                 bundle.windowCanvasBackground.blue,
             )
             builder.uniform("uLightMode", if (bundle.mode == com.agentmanager.model.ThemeMode.LIGHT) 1f else 0f)
+            builder.uniform("uUndulate", aurora.undulate)
+            builder.uniform("uCurtain", aurora.curtain)
+            builder.uniform("uDepth", aurora.depth)
+            builder.uniform("uIntensity", aurora.intensity)
+            builder.uniform("uSpeed", aurora.speed)
 
             val shader = builder.makeShader()
             try {

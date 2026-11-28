@@ -83,6 +83,18 @@ enum class ThemeMode {
     }
 }
 
+data class AuroraConfig(
+    val undulate: Float = 1.00f,
+    val curtain: Float = 0.85f,
+    val depth: Float = 0.58f,
+    val intensity: Float = 0.78f,
+    val speed: Float = 1.00f,
+) {
+    companion object {
+        val Default = AuroraConfig()
+    }
+}
+
 @Serializable
 data class AppSettings(
     val version: Int = 1,
@@ -94,6 +106,11 @@ data class AppSettings(
     val cursorStyle: String = CursorStyle.BAR.id,
     val shell: String = ShellId.AUTO.id,
     val themeSeed: String = ThemeMode.DEFAULT_SEED,
+    val auroraUndulate: Double = DEFAULT_AURORA_UNDULATE,
+    val auroraCurtain: Double = DEFAULT_AURORA_CURTAIN,
+    val auroraDepth: Double = DEFAULT_AURORA_DEPTH,
+    val auroraIntensity: Double = DEFAULT_AURORA_INTENSITY,
+    val auroraSpeed: Double = DEFAULT_AURORA_SPEED,
     val claudeCommand: String = DEFAULT_CLAUDE_COMMAND,
     val codexCommand: String = DEFAULT_CODEX_COMMAND,
     val agyCommand: String = DEFAULT_AGY_COMMAND,
@@ -104,6 +121,14 @@ data class AppSettings(
     val cursorStyleEnum: CursorStyle get() = CursorStyle.fromId(cursorStyle)
     val shellEnum: ShellId get() = ShellId.fromId(shell)
     val themeMode: ThemeMode get() = ThemeMode.of(themeSeed)
+    val auroraConfig: AuroraConfig
+        get() = AuroraConfig(
+            undulate = auroraUndulate.toFloat(),
+            curtain = auroraCurtain.toFloat(),
+            depth = auroraDepth.toFloat(),
+            intensity = auroraIntensity.toFloat(),
+            speed = auroraSpeed.toFloat(),
+        )
 
     fun sanitized(): AppSettings {
         val validGroups = collapsedGroups.mapNotNull { SidebarGroup.fromId(it)?.id }.distinct()
@@ -118,6 +143,11 @@ data class AppSettings(
             cursorStyle = CursorStyle.fromId(cursorStyle).id,
             shell = ShellId.fromId(shell).id,
             themeSeed = cleanSeed,
+            auroraUndulate = auroraUndulate.coerceIn(0.0, 1.6),
+            auroraCurtain = auroraCurtain.coerceIn(0.0, 1.5),
+            auroraDepth = auroraDepth.coerceIn(0.35, 0.82),
+            auroraIntensity = auroraIntensity.coerceIn(0.35, 1.25),
+            auroraSpeed = auroraSpeed.coerceIn(0.2, 2.5),
             claudeCommand = claudeCommand.trim().ifEmpty { DEFAULT_CLAUDE_COMMAND },
             codexCommand = codexCommand.trim().ifEmpty { DEFAULT_CODEX_COMMAND },
             agyCommand = agyCommand.trim().ifEmpty { DEFAULT_AGY_COMMAND },
@@ -128,6 +158,11 @@ data class AppSettings(
     companion object {
         const val DEFAULT_SIDEBAR_WIDTH = 272
         const val MIN_SIDEBAR_WIDTH = 210
+        const val DEFAULT_AURORA_UNDULATE = 1.00
+        const val DEFAULT_AURORA_CURTAIN = 0.85
+        const val DEFAULT_AURORA_DEPTH = 0.58
+        const val DEFAULT_AURORA_INTENSITY = 0.78
+        const val DEFAULT_AURORA_SPEED = 1.00
         const val MAX_SIDEBAR_WIDTH = 440
         const val DEFAULT_FONT_SIZE = 15
         const val MIN_FONT_SIZE = 8
