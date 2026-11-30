@@ -96,14 +96,94 @@ object LinkOpener {
             val startCol = colOffsets[match.range.first]
             val endColExclusive = colOffsets[match.range.last + 1]
             if (col in startCol until endColExclusive) {
-                val candidate = stripLineSuffix(match.value.trimEnd('.', ',', ';', ':', ')', ']', '}', '。', '，', '；', '：'))
-                if (candidate.startsWith("\\\\") || candidate.startsWith("//")) continue
-                val resolved = runCatching {
-                    val p = Paths.get(candidate)
-                    if (p.isAbsolute) p.normalize() else baseDir.resolve(p).normalize()
-                }.getOrNull() ?: continue
-                if (Files.exists(resolved)) {
-                    return resolved.toString()
+                val resolved = resolveCandidatePath(match.value, baseDir)
+                if (resolved != null) return resolved
+            }
+        }
+        return null
+    }
+
+    /**
+     * 支持跨行折行路径（包括终端软折行与 AGY/Claude TUI 自行断行+缩进的长路径，例如：
+     *   Line 0: `· 日志评审：.doc/评审/EBZP-42北研设备端功能调整-扫描结果-`
+     *   Line 1: `  日志评审.md`
+     * 点击第一行或第二行任意位置均可完整拼出并打开对应文件）。
+     */
+    fun findExistingPathInLines(
+        prevLine: String?,
+        currentLine: String,
+        nextLine: String?,
+        col: Int,
+        projectDir: String,
+    ): String? {
+        // 1. 先尝试当前单行精确命中
+        findExistingPathAt(currentLine, col, projectDir)?.let { return it }
+
+        val baseDir = runCatching { Paths.get(projectDir) }.getOrNull() ?: return null
+
+        // 2. 当前行 + 下一行拼接（用户点击的是折行路径的前半段）
+        if (!nextLine.isNullOrBlank()) {
+            val curTrimEnd = currentLine.trimEnd()
+            val nextTrimStart = nextLine.trimStart()
+            if (curTrimEnd.isNotEmpty() && nextTrimStart.isNotEmpty()) {
+                val stitched = curTrimEnd + nextTrimStart
+                val colOffsets = buildDisplayColumnOffsets(stitched)
+                val curEndCol = colOffsets[curTrimEnd.length]
+                if (col in 0 until curEndCol) {
+                    for (match in PATH_TOKEN_REGEX.findAll(stitched)) {
+                        val startCol = colOffsets[match.range.first]
+                        val endColExclusive = colOffsets[match.range.last + 1]
+                        if (col in startCol until endColExclusive && match.range.last >= curTrimEnd.length) {
+                            resolveCandidatePath(match.value, baseDir)?.let { return it }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. 上一行 + 当前行拼接（用户点击的是折行路径的后半段）
+        if (!prevLine.isNullOrBlank()) {
+            val prevTrimEnd = prevLine.trimEnd()
+            val leadingSpaces = currentLine.length - currentLine.trimStart().length
+            val curTrimStart = currentLine.substring(leadingSpaces)
+            if (prevTrimEnd.isNotEmpty() && curTrimStart.isNotEmpty() && col >= leadingSpaces) {
+                val stitched = prevTrimEnd + curTrimStart
+                val colOffsets = buildDisplayColumnOffsets(stitched)
+                val mappedCol = colOffsets[prevTrimEnd.length] + (col - leadingSpaces)
+                for (match in PATH_TOKEN_REGEX.findAll(stitched)) {
+                    val startCol = colOffsets[match.range.first]
+                    val endColExclusive = colOffsets[match.range.last + 1]
+                    if (mappedCol in startCol until endColExclusive && match.range.first < prevTrimEnd.length) {
+                        resolveCandidatePath(match.value, baseDir)?.let { return it }
+                    }
+                }
+            }
+        }
+
+        return null
+    }
+
+    private fun resolveCandidatePath(rawMatch: String, baseDir: Path): String? {
+        val candidate = stripLineSuffix(rawMatch.trimEnd('.', ',', ';', ':', ')', ']', '}', '。', '，', '；', '：'))
+        if (candidate.isBlank() || candidate.startsWith("\\\\") || candidate.startsWith("//")) return null
+        val p = runCatching { Paths.get(candidate) }.getOrNull() ?: return null
+        val direct = runCatching {
+            if (p.isAbsolute) p.normalize() else baseDir.resolve(p).normalize()
+        }.getOrNull()
+        if (direct != null && Files.exists(direct)) {
+            return direct.toString()
+        }
+        // 多仓库工作区兜底：如果相对路径位于第一层子目录下（如 app_super/.doc/...），也自动解析命中
+        if (!p.isAbsolute && Files.isDirectory(baseDir)) {
+            runCatching {
+                Files.newDirectoryStream(baseDir).use { stream ->
+                    for (child in stream) {
+                        if (!Files.isDirectory(child)) continue
+                        val name = child.fileName?.toString() ?: continue
+                        if (name.startsWith(".") || name == "node_modules" || name == "build") continue
+                        val sub = child.resolve(p).normalize()
+                        if (Files.exists(sub)) return sub.toString()
+                    }
                 }
             }
         }

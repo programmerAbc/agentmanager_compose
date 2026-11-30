@@ -108,8 +108,12 @@ fun TerminalArea(
                                     }
                                 },
                                 onCtrlClickCell = { absRow, col ->
-                                    val line = managedTerminal.session.engine.extractText(absRow, 0, absRow, managedTerminal.session.engine.cols - 1)
-                                    val target = LinkOpener.findExistingPathAt(line, col, project.path)
+                                    val eng = managedTerminal.session.engine
+                                    val maxC = (eng.cols - 1).coerceAtLeast(0)
+                                    val prev = if (absRow > 0) eng.extractText(absRow - 1, 0, absRow - 1, maxC) else null
+                                    val curr = eng.extractText(absRow, 0, absRow, maxC)
+                                    val next = eng.extractText(absRow + 1, 0, absRow + 1, maxC)
+                                    val target = LinkOpener.findExistingPathInLines(prev, curr, next, col, project.path)
                                     if (target != null) {
                                         LinkOpener.openLocalPath(target).onFailure { err ->
                                             onToast(err.message ?: "无法打开文件")
@@ -120,8 +124,12 @@ fun TerminalArea(
                                     }
                                 },
                                 onCanCtrlClickCell = { absRow, col ->
-                                    val line = managedTerminal.session.engine.extractText(absRow, 0, absRow, managedTerminal.session.engine.cols - 1)
-                                    LinkOpener.findExistingPathAt(line, col, project.path) != null
+                                    val eng = managedTerminal.session.engine
+                                    val maxC = (eng.cols - 1).coerceAtLeast(0)
+                                    val prev = if (absRow > 0) eng.extractText(absRow - 1, 0, absRow - 1, maxC) else null
+                                    val curr = eng.extractText(absRow, 0, absRow, maxC)
+                                    val next = eng.extractText(absRow + 1, 0, absRow + 1, maxC)
+                                    LinkOpener.findExistingPathInLines(prev, curr, next, col, project.path) != null
                                 },
                                 modifier = Modifier.fillMaxSize(),
                             )
