@@ -96,6 +96,7 @@ fun SplashChoreographyOverlay(
     targetBrandIconPosPx: Offset?,
     onRevealStateChange: (SplashRevealState) -> Unit,
     onWarmupComplete: (shells: List<ShellInfo>) -> Unit,
+    awaitBackendReady: suspend () -> Unit = {},
 ) {
     val density = LocalDensity.current.density
 
@@ -201,6 +202,7 @@ fun SplashChoreographyOverlay(
                 }
             }
             val detectedShells = warmupDeferred.await()
+            awaitBackendReady()
             blurJob.await()
             delay(140L)
 

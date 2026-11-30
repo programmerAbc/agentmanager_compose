@@ -8,6 +8,8 @@ import com.agentmanager.model.TerminalState
 import com.winterm.ui.TerminalSession
 import java.io.Closeable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 data class ManagedTerminal(
     val projectId: String,
@@ -144,9 +146,19 @@ class TerminalSessionManager(
     override fun close() {
         val all = sessions.values.toList()
         sessions.clear()
+        if (all.isEmpty()) return
+        val latch = CountDownLatch(all.size)
         for (m in all) {
             agentStatusTracker.clear(m.projectId)
-            runCatching { m.session.close() }
+            Thread({
+                try {
+                    runCatching { m.session.close() }
+                } finally {
+                    latch.countDown()
+                }
+            }, "agentmanager-pty-shutdown-${m.projectId}").apply { isDaemon = true }.start()
         }
+        // 并行关闭全部终端（每个均绑定 Windows Job Object KILL_ON_JOB_CLOSE），最多等待 800ms
+        runCatching { latch.await(800L, TimeUnit.MILLISECONDS) }
     }
 }

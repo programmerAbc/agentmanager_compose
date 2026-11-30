@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.agentmanager"
-version = "2.0.4"
+version = "2.0.5"
 
 kotlin {
     jvmToolchain(21)
@@ -41,6 +41,8 @@ compose.desktop {
             "-XX:+UseZGC",
             "-XX:+ZGenerational",
             "-Xmx512m",
+            "-XX:SoftMaxHeapSize=160m",
+            "-XX:ZUncommitDelay=15",
         )
 
         buildTypes.release.proguard {
@@ -52,7 +54,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "AgentManagerCompose"
-            packageVersion = "2.0.4"
+            packageVersion = "2.0.5"
             vendor = "AgentManager"
             description = "AgentManager Compose — Windows Project Terminal & AI Agent Manager"
             modules("java.desktop", "java.datatransfer", "java.logging", "java.sql", "jdk.httpserver")

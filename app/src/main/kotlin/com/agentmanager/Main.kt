@@ -105,11 +105,15 @@ import com.agentmanager.ui.theme.RevealPointerState
 import com.agentmanager.ui.theme.createAppIconPainter
 import com.agentmanager.ui.topbar.TopBar
 import com.winterm.nativebridge.Win32DialogNative
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.awt.Cursor
 import java.awt.KeyEventDispatcher
 import java.awt.KeyboardFocusManager
 import java.awt.Toolkit
+import java.awt.Window as AwtWindow
 import java.awt.datatransfer.StringSelection
 import java.awt.event.KeyEvent as AwtKeyEvent
 import java.util.concurrent.atomic.AtomicBoolean
@@ -119,7 +123,6 @@ import kotlin.math.roundToInt
 fun main() {
     val appPaths = AppPaths()
     appPaths.ensureDirectories()
-    val projectStore = ProjectStore(appPaths.dbFile)
     val settingsStore = SettingsStore(appPaths.settingsFile)
     val initialSettings = settingsStore.get()
 
@@ -142,12 +145,10 @@ fun main() {
                 fgRgb = themeBundle.colorScheme.onPrimary.toArgb() and 0xFFFFFF,
             )
         }
-        var projects by remember { mutableStateOf(projectStore.list()) }
-        var selectedProjectId by remember {
-            val savedId = initialSettings.lastProjectId
-            val valid = savedId != null && projects.any { it.id == savedId }
-            mutableStateOf(if (valid) savedId else projects.firstOrNull()?.id)
-        }
+        var projectStore by remember { mutableStateOf<ProjectStore?>(null) }
+        var projects by remember { mutableStateOf<List<Project>>(emptyList()) }
+        var selectedProjectId by remember { mutableStateOf<String?>(initialSettings.lastProjectId) }
+        val backendReady = remember { CompletableDeferred<Unit>() }
         var searchQuery by remember { mutableStateOf("") }
         var isSidebarSearchFocused by remember { mutableStateOf(false) }
         var isGitSearchFocused by remember { mutableStateOf(false) }
@@ -196,7 +197,23 @@ fun main() {
         val hookServer = remember {
             HookServer(appPaths.agentHooksDir) { sessionId, event ->
                 agentStatusTracker.handleEvent(sessionId, event)
-            }.also { runCatching { it.start() } }
+            }
+        }
+
+        // 出窗后在 IO 线程并行加载 SQLite 与启动 HookServer，避免阻塞冷启动首次弹窗
+        LaunchedEffect(Unit) {
+            val (openedStore, loadedProjects) = withContext(Dispatchers.IO) {
+                runCatching { hookServer.start() }
+                val store = ProjectStore(appPaths.dbFile)
+                val list = store.list()
+                store to list
+            }
+            projectStore = openedStore
+            projects = loadedProjects
+            val savedId = initialSettings.lastProjectId
+            val valid = savedId != null && loadedProjects.any { it.id == savedId }
+            selectedProjectId = if (valid) savedId else loadedProjects.firstOrNull()?.id
+            backendReady.complete(Unit)
         }
 
         val terminalManager = remember {
@@ -215,28 +232,39 @@ fun main() {
             }
         }
 
+        val exiting = remember { AtomicBoolean(false) }
+        var activeWindowRef by remember { mutableStateOf<AwtWindow?>(null) }
+
         fun shutdownAndExit() {
+            if (!exiting.compareAndSet(false, true)) return
             val isMax = windowState.placement == WindowPlacement.Maximized
             val pos = windowState.position
             val x = (pos as? WindowPosition.Absolute)?.x?.value?.toInt()
             val y = (pos as? WindowPosition.Absolute)?.y?.value?.toInt()
-            settingsStore.update {
-                it.copy(
-                    lastProjectId = selectedProjectId,
-                    window = WindowState(
-                        x = if (isMax) it.window?.x else x,
-                        y = if (isMax) it.window?.y else y,
-                        width = if (isMax) (it.window?.width ?: 1380) else windowState.size.width.value.toInt().coerceAtLeast(760),
-                        height = if (isMax) (it.window?.height ?: 880) else windowState.size.height.value.toInt().coerceAtLeast(520),
-                        maximized = isMax,
-                    ),
-                )
+            runCatching {
+                settingsStore.update {
+                    it.copy(
+                        lastProjectId = selectedProjectId,
+                        window = WindowState(
+                            x = if (isMax) it.window?.x else x,
+                            y = if (isMax) it.window?.y else y,
+                            width = if (isMax) (it.window?.width ?: 1380) else windowState.size.width.value.toInt().coerceAtLeast(760),
+                            height = if (isMax) (it.window?.height ?: 880) else windowState.size.height.value.toInt().coerceAtLeast(520),
+                            maximized = isMax,
+                        ),
+                    )
+                }
             }
-            gitMonitor.close()
-            terminalManager.close()
-            hookServer.close()
-            projectStore.close()
-            exitApplication()
+            // 立刻隐藏窗口（0ms 体感瞬退），后台线程并行释放全部 ConPTY 与资源
+            runCatching { activeWindowRef?.isVisible = false }
+            val storeToClose = projectStore
+            Thread({
+                runCatching { gitMonitor.close() }
+                runCatching { terminalManager.close() }
+                runCatching { hookServer.close() }
+                runCatching { storeToClose?.close() }
+                SwingUtilities.invokeLater { exitApplication() }
+            }, "agentmanager-shutdown").apply { isDaemon = true }.start()
         }
 
         fun requestExit() {
@@ -262,6 +290,7 @@ fun main() {
             undecorated = false,
         ) {
             val hostWindow = this.window
+            activeWindowRef = hostWindow
 
             // 将 Windows 11 原生标题栏背景色、标题文字色、窗口边框色同步为主题色
             LaunchedEffect(themeBundle.mode, themeBundle.windowCanvasBackground, themeBundle.colorScheme.onSurface, themeBundle.dwmBorderRgb) {
@@ -279,11 +308,12 @@ fun main() {
                 projects.find { it.id == selectedProjectId }
             }
 
-            LaunchedEffect(selectedProjectId) {
+            LaunchedEffect(selectedProjectId, projectStore) {
                 val pid = selectedProjectId
-                if (pid != null) {
+                val store = projectStore
+                if (pid != null && store != null) {
                     agentStatusTracker.markViewed(pid)
-                    projectStore.touch(pid)
+                    store.touch(pid)
                     updateSettings { it.copy(lastProjectId = pid) }
                 }
             }
@@ -349,8 +379,9 @@ fun main() {
                     folderPickerBusy.set(false)
                     if (!dir.isNullOrBlank()) {
                         SwingUtilities.invokeLater {
-                            val added = projectStore.add(dir)
-                            projects = projectStore.list()
+                            val store = projectStore ?: return@invokeLater
+                            val added = store.add(dir)
+                            projects = store.list()
                             selectedProjectId = added.id
                         }
                     }
@@ -506,8 +537,9 @@ fun main() {
                                             }
                                         },
                                         onToggleStar = { pid, starred ->
-                                            projectStore.setStarred(pid, starred)
-                                            projects = projectStore.list()
+                                            val store = projectStore ?: return@Sidebar
+                                            store.setStarred(pid, starred)
+                                            projects = store.list()
                                         },
                                         onRemoveFromActive = { pid ->
                                             if (activeList.remove(pid)) {
@@ -774,8 +806,11 @@ fun main() {
                             bundle = themeBundle,
                             initialName = proj.name,
                             onConfirm = { newName ->
-                                projectStore.rename(proj.id, newName)
-                                projects = projectStore.list()
+                                val store = projectStore
+                                if (store != null) {
+                                    store.rename(proj.id, newName)
+                                    projects = store.list()
+                                }
                                 renamingProject = null
                             },
                             onDismiss = { renamingProject = null },
@@ -791,8 +826,11 @@ fun main() {
                             isDestructive = true,
                             onConfirm = {
                                 terminalManager.end(proj.id)
-                                projectStore.remove(proj.id)
-                                projects = projectStore.list()
+                                val store = projectStore
+                                if (store != null) {
+                                    store.remove(proj.id)
+                                    projects = store.list()
+                                }
                                 activeList.retain(projects.map { it.id }.toSet())
                                 activeIds = activeList.ids()
                                 if (selectedProjectId == proj.id) {
@@ -819,7 +857,7 @@ fun main() {
                         )
                     }
 
-                    // 4. 六幕共享元素启动转场（承载全链路 GPU / JNI / 字体 / Shell 预热）
+                    // 4. 六幕共享元素启动转场（承载全链路 GPU / JNI / 字体 / Shell / SQLite 预热）
                     if (splashReveal.isActive) {
                         SplashChoreographyOverlay(
                             bundle = themeBundle,
@@ -828,6 +866,7 @@ fun main() {
                             onWarmupComplete = { detectedShells ->
                                 shells = detectedShells
                             },
+                            awaitBackendReady = { backendReady.await() },
                         )
                     }
                 }
