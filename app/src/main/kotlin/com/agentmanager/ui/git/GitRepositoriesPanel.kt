@@ -1,7 +1,10 @@
 package com.agentmanager.ui.git
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalScrollbarStyle
 import androidx.compose.foundation.TooltipArea
+import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -55,6 +61,7 @@ import com.agentmanager.model.RepoBranchState
 import com.agentmanager.model.RepositoryBranch
 import com.agentmanager.ui.theme.AppThemeBundle
 import com.agentmanager.ui.theme.ExpressiveIconButton
+import com.agentmanager.ui.theme.ExpressiveMotion
 import com.agentmanager.ui.theme.GlassContainer
 import com.agentmanager.ui.theme.fluentRevealHighlight
 
@@ -141,7 +148,13 @@ fun GitRepositoriesPanel(
                 )
             }
 
-            // 搜索框
+            // 搜索框（补齐 Fluent Reveal 指针动态打光 + 聚焦高亮边框）
+            var searchFocused by remember { mutableStateOf(false) }
+            val searchBorderColor by animateColorAsState(
+                targetValue = if (searchFocused) MaterialTheme.colorScheme.primary else bundle.subtleBorder,
+                animationSpec = ExpressiveMotion.effectsSpring(),
+                label = "git-search-border",
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -149,14 +162,15 @@ fun GitRepositoriesPanel(
                     .height(38.dp)
                     .clip(RoundedCornerShape(19.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f))
-                    .border(1.dp, bundle.subtleBorder, RoundedCornerShape(19.dp))
+                    .border(1.dp, searchBorderColor, RoundedCornerShape(19.dp))
+                    .fluentRevealHighlight(cornerRadius = 19.dp, borderAlpha = 0.45f, surfaceAlpha = 0.08f)
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (searchFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(17.dp),
                 )
                 Spacer(Modifier.width(8.dp))
@@ -176,7 +190,10 @@ fun GitRepositoriesPanel(
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .onFocusChanged { onSearchFocusChanged(it.hasFocus) },
+                            .onFocusChanged {
+                                searchFocused = it.hasFocus
+                                onSearchFocusChanged(it.hasFocus)
+                            },
                     )
                 }
                 if (search.isNotEmpty()) {
@@ -208,13 +225,32 @@ fun GitRepositoriesPanel(
                         CenteredStatusText("没有匹配的仓库或分支")
                     }
                     else -> {
-                        LazyColumn(
-                            contentPadding = PaddingValues(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(filtered, key = { it.id }) { repo ->
-                                RepoCard(repo = repo, onCopyBranch = onCopyBranch)
+                        val repoListState = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = repoListState,
+                                contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 18.dp, bottom = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                items(filtered, key = { it.id }) { repo ->
+                                    RepoCard(repo = repo, onCopyBranch = onCopyBranch)
+                                }
                             }
+                            VerticalScrollbar(
+                                adapter = rememberScrollbarAdapter(repoListState),
+                                style = LocalScrollbarStyle.current.copy(
+                                    thickness = 6.dp,
+                                    shape = RoundedCornerShape(999.dp),
+                                    unhoverColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
+                                    hoverColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+                                    minimalHeight = 28.dp,
+                                ),
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .fillMaxHeight()
+                                    .padding(vertical = 6.dp, horizontal = 3.dp),
+                            )
                         }
                     }
                 }

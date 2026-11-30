@@ -27,7 +27,7 @@
 - `cmd.exe /c winterm-core\native\jni\build_jni.bat`：**通过**（MSVC x64 零警告编译 `winterm_native.dll`）。
 - `.\gradlew.bat test --rerun-tasks`：**通过**（`:winterm-core:test` 与 `:app:test` 全绿，包含 `ConPtyEnvTest` 真实 ConPTY 自定义环境变量块透传、`FuzzyMatcherTest`、`ActiveListTest`、`AgentStatusTrackerTest`、`GitRepositoryMonitorTest`、`StorageTest`）。
 - `.\gradlew.bat :app:createReleaseDistributable`：**通过**（ProGuard 7.6.1 优化 + jpackage 打包，产出 `app\build\compose\binaries\main-release\app\AgentManagerCompose\AgentManagerCompose.exe`）。
-- `.\gradlew.bat :app:packageReleaseExe`：**通过**（产出 Windows 安装包 `AgentManagerCompose-2.0.6.exe` 并拷贝至 `D:\agnent_manager_release\AgentManagerCompose-2.0.6.exe`，支持跨行折行中文路径与多仓库一级子目录相对路径的 Ctrl+左键点击打开、0ms 秒退、ZGC SoftMaxHeapSize=160m 主动归还内存、冷启动更快出窗）。
+- `.\gradlew.bat :app:packageReleaseExe`：**通过**（产出 Windows 安装包 `AgentManagerCompose-2.0.7.exe` 并拷贝至 `D:\agnent_manager_release\AgentManagerCompose-2.0.7.exe`，为侧栏项目列表与 Git 仓库列表补齐可拖拽圆角胶囊垂直滚动条，并为 Git 面板搜索框补齐 Fluent Reveal 指针动态打光与聚焦主色边框）。
 
 ## Resume Context
 AgentManager Compose 已完成对标 Electron 1.9.2 的全量代码实现与单元/JNI 集成测试。下一步可直接运行 `.\gradlew.bat :app:run` 实机体验，或根据实际使用反馈做细节微调与打包。

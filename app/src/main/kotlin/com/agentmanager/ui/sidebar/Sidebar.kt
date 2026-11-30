@@ -11,6 +11,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalScrollbarStyle
+import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,15 +27,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -435,14 +439,17 @@ fun Sidebar(
                         )
                     }
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        contentPadding = PaddingValues(bottom = 10.dp),
-                    ) {
-                        if (activeItems.isNotEmpty()) {
-                            val collapsed = !isSearching && SidebarGroup.ACTIVE.id in collapsedGroups
-                            item(key = "hdr-active") {
+                    val listScrollState = rememberScrollState()
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(listScrollState)
+                                .padding(end = 10.dp, bottom = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (activeItems.isNotEmpty()) {
+                                val collapsed = !isSearching && SidebarGroup.ACTIVE.id in collapsedGroups
                                 GroupHeader(
                                     group = SidebarGroup.ACTIVE,
                                     count = activeItems.size,
@@ -450,8 +457,6 @@ fun Sidebar(
                                     disabled = isSearching,
                                     onClick = { onToggleGroup(SidebarGroup.ACTIVE) },
                                 )
-                            }
-                            item(key = "body-active") {
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = !collapsed,
                                     enter = expandVertically(tween(200, easing = FastOutSlowInEasing)) + fadeIn(tween(160)),
@@ -480,11 +485,9 @@ fun Sidebar(
                                     }
                                 }
                             }
-                        }
 
-                        if (starredItems.isNotEmpty()) {
-                            val collapsed = !isSearching && SidebarGroup.STARRED.id in collapsedGroups
-                            item(key = "hdr-starred") {
+                            if (starredItems.isNotEmpty()) {
+                                val collapsed = !isSearching && SidebarGroup.STARRED.id in collapsedGroups
                                 GroupHeader(
                                     group = SidebarGroup.STARRED,
                                     count = starredItems.size,
@@ -492,8 +495,6 @@ fun Sidebar(
                                     disabled = isSearching,
                                     onClick = { onToggleGroup(SidebarGroup.STARRED) },
                                 )
-                            }
-                            item(key = "body-starred") {
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = !collapsed,
                                     enter = expandVertically(tween(200, easing = FastOutSlowInEasing)) + fadeIn(tween(160)),
@@ -522,11 +523,9 @@ fun Sidebar(
                                     }
                                 }
                             }
-                        }
 
-                        if (normalItems.isNotEmpty()) {
-                            val collapsed = !isSearching && SidebarGroup.PROJECTS.id in collapsedGroups
-                            item(key = "hdr-projects") {
+                            if (normalItems.isNotEmpty()) {
+                                val collapsed = !isSearching && SidebarGroup.PROJECTS.id in collapsedGroups
                                 GroupHeader(
                                     group = SidebarGroup.PROJECTS,
                                     count = normalItems.size,
@@ -534,8 +533,6 @@ fun Sidebar(
                                     disabled = isSearching,
                                     onClick = { onToggleGroup(SidebarGroup.PROJECTS) },
                                 )
-                            }
-                            item(key = "body-projects") {
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = !collapsed,
                                     enter = expandVertically(tween(200, easing = FastOutSlowInEasing)) + fadeIn(tween(160)),
@@ -565,6 +562,21 @@ fun Sidebar(
                                 }
                             }
                         }
+
+                        VerticalScrollbar(
+                            adapter = rememberScrollbarAdapter(listScrollState),
+                            style = LocalScrollbarStyle.current.copy(
+                                thickness = 6.dp,
+                                shape = RoundedCornerShape(999.dp),
+                                unhoverColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
+                                hoverColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+                                minimalHeight = 28.dp,
+                            ),
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .fillMaxHeight()
+                                .padding(vertical = 4.dp),
+                        )
                     }
                 }
             }
