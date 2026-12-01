@@ -13,7 +13,7 @@
   - **Project Leyden AOT 本机静默自训练（JEP 483 / 515）与无 Pinning 虚拟线程（JEP 491）**：
     - 新增 `AotCacheManager.kt`：首次启动 2.5s 后在后台静默使用已安装 `AgentManagerCompose.exe` 原地执行 `AOTMode=record`（离屏 `--aot-train`）→ `AOTMode=create` 生成 `app/agentmanager.aot`（~50.6 MB）并原子写入 `AgentManagerCompose.cfg`。实测 `-Xlog:aot=info` 零警告 100% 命中，冷启动由 `2023 ms` 降至 `1463 ms`（提速 560 ms / ~28%）。
     - `HookServer` 与 `GitRepositoryMonitor`（含 `Semaphore(16)` 并发扫描全部一级子仓库 `git status` 及 `WatchService` 监听线程）迁至虚拟线程；`Win32DialogNative.pickFolderAsync` 因 COM STA 线程亲和性保持平台守护线程。
-  - **发布产物**：已构建并拷贝至 `D:\agnent_manager_release\AgentManagerCompose-2.0.8.exe`（瘦身至 ~62 MB）。
+  - **发布产物**：已构建并拷贝至 `D:\agnent_manager_release\AgentManagerCompose-2.0.9.exe`（66.89 MB，递增版本号以支持从早期 `2.0.8` 覆盖升级）。
 
 ## In Progress
 - 待用户实机安装运行 `D:\agnent_manager_release\AgentManagerCompose-2.0.8.exe`，验收 JBR 25 自定义标题栏、FFM 终端流畅度、Leyden AOT 冷启动耗时与紧凑对象头内存占用，验收通过后提交并推送至 `origin/main`。

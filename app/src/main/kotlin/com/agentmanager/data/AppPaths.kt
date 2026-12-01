@@ -32,7 +32,7 @@ class AppPaths(val dataDir: Path = defaultDataDir()) {
 
     companion object {
         const val APP_NAME = "AgentManager Compose"
-        const val APP_VERSION = "2.0.8"
+        const val APP_VERSION = "2.0.9"
 
         fun defaultDataDir(): Path {
             val override = System.getenv("AGENTMANAGER_COMPOSE_DATA_DIR")
