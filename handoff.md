@@ -1,8 +1,8 @@
 ## Completed
-- **完成 M6（`v2.0.8`）—— 全栈升级至 JBR 25 LTS + 100% 纯 FFM API（零 JNI）+ 原生自定义标题栏 + Project Leyden AOT + 虚拟线程**：
+- **完成 M6（`v2.0.11`）—— 全栈升级至 JBR 25 LTS + 100% 纯 FFM API（零 JNI）+ 原生自定义标题栏 + 完全体 Project Leyden AOT + 虚拟线程 + 桌面精简 G1GC**：
   - **工具链与运行时**：
     - Gradle Wrapper 升级至 `9.9.3`；构建与打包运行时切换至 `D:\develop\jdk\jbrsdk-25.0.5.1-windows-x64-b635.102`，全套依赖升至最新稳定版：**Kotlin `2.4.21`（原生 `JVM_25` 字节码）**、**Compose Multiplatform `1.12.2`**、**Coroutines `1.11.0`**、**Serialization `1.13.0`**、**SQLite JDBC `3.54.1.0`**、**JUnit `6.1.3`**、**ProGuard `7.10.0`**。
-    - JVM 启动参数更新为：**G1GC（低内存调优）+ 压缩指针 + 紧凑对象头 + 完全体 Project Leyden AOT**（`-XX:+UseG1GC -XX:+UseCompactObjectHeaders -Xms32m -Xmx512m -XX:MinHeapFreeRatio=15 -XX:MaxHeapFreeRatio=30 -XX:MaxGCPauseMillis=10 -XX:G1PeriodicGCInterval=15000 -XX:G1PeriodicGCSystemLoadThreshold=0 --enable-native-access=ALL-UNNAMED`）。实测 JDK 25 下 ZGC 因不支持压缩指针（`UseCompressedOops = 0`）会使 Leyden 退化为半残态（`Using AOT-linked classes: false`），切换 G1GC 后解锁 `full module graph: enabled` + `Using AOT-linked classes: true`，冷启动由 `2023 ms` 降至 **`1204 ms`（提速 40%）**，显式 `-Xms32m` 避免大内存主机默认 512 MB 初始堆膨胀。
+    - JVM 启动参数更新为：**桌面精简 G1GC + 压缩指针 + 紧凑对象头 + 完全体 Project Leyden AOT**（`-XX:+UseG1GC -XX:+UseCompactObjectHeaders -Xms24m -Xmx384m -XX:ParallelGCThreads=2 -XX:ConcGCThreads=1 -XX:G1ConcRefinementThreads=2 -XX:CICompilerCount=3 -XX:ReservedCodeCacheSize=96m -XX:MinHeapFreeRatio=15 -XX:MaxHeapFreeRatio=30 -XX:MaxGCPauseMillis=10 -XX:G1PeriodicGCInterval=15000 -XX:G1PeriodicGCSystemLoadThreshold=0 --enable-native-access=ALL-UNNAMED`）。消除多核 CPU 默认 23 线程 G1GC 队列吃掉的 ~43 MB 私有内存，空载私有工作集压至 ~225 MB（真实总物理内存 ~294 MB，比 ZGC 413 MB 省 ~120 MB），冷启动 **`~1.2s`**。
   - **100% JNI → FFM API（JEP 454）迁移**：
     - `Win32DialogNative.kt`：纯 FFM 直连 `user32.dll` / `dwmapi.dll` / `ole32.dll`（含 COM `IFileOpenDialog` / `IShellItem` vtable 调用）。
     - `ConPtyNative.kt`：纯 FFM 直连 `conpty.dll` + `kernel32.dll`（含 Job Object、`STARTUPINFOEXW`、`CREATE_UNICODE_ENVIRONMENT`、零拷贝 `DirectByteBuffer`）。
@@ -13,7 +13,7 @@
   - **Project Leyden AOT 本机静默自训练（JEP 483 / 515）与无 Pinning 虚拟线程（JEP 491）**：
     - 新增 `AotCacheManager.kt`：首次启动 2.5s 后在后台静默使用已安装 `AgentManagerCompose.exe` 原地执行 `AOTMode=record`（离屏 `--aot-train`）→ `AOTMode=create` 生成 `app/agentmanager.aot`（~50.6 MB）并原子写入 `AgentManagerCompose.cfg`。实测 `-Xlog:aot=info` 零警告 100% 命中，冷启动由 `2023 ms` 降至 `1463 ms`（提速 560 ms / ~28%）。
     - `HookServer` 与 `GitRepositoryMonitor`（含 `Semaphore(16)` 并发扫描全部一级子仓库 `git status` 及 `WatchService` 监听线程）迁至虚拟线程；`Win32DialogNative.pickFolderAsync` 因 COM STA 线程亲和性保持平台守护线程。
-  - **发布产物**：已构建并拷贝至 `D:\agnent_manager_release\AgentManagerCompose-2.0.10.exe`（66.89 MB）。
+  - **发布产物**：已构建并拷贝至 `D:\agnent_manager_release\AgentManagerCompose-2.0.11.exe`（66.89 MB）。
 
 ## In Progress
 - 待用户实机安装运行 `D:\agnent_manager_release\AgentManagerCompose-2.0.8.exe`，验收 JBR 25 自定义标题栏、FFM 终端流畅度、Leyden AOT 冷启动耗时与紧凑对象头内存占用，验收通过后提交并推送至 `origin/main`。

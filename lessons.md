@@ -127,6 +127,17 @@ JDK 25 Leyden 严格校验运行时 `lib/modules`、classpath 顺位以及每个
 放弃构建期预打 `.aot`，新增 `AotCacheManager`：在用户首次启动安装版应用后，后台静默以已安装的 `AgentManagerCompose.exe` 执行 JEP 483 两阶段自训练（`AOTMode=record` 离屏 `--aot-train` → `AOTMode=create` 生成 `app/agentmanager.aot`），再将 `java-options=-XX:AOTCache=$APPDIR/agentmanager.aot` 原子追加至 `AgentManagerCompose.cfg`。实测 100% 零告警命中，启动耗时由 `2023 ms` 降至 `1463 ms`（提速 560 ms / ~28%），安装包体积回落至 ~60 MB。
 ### Prevention
 凡面向 `jpackage` 桌面安装包的 Project Leyden AOT 缓存，一律在目标机安装目录通过两阶段 `AOTMode=record` + `AOTMode=create` 原地自训练（且避免 `-XX:AOTCache` 与 `-XX:AOTMode=record` 同时传入），并用 `-Xlog:aot=info` 实测验证零警告命中。
+
+## Lesson: 多核桌面上 G1GC 默认工作线程队列会白吃 ~80 MB 原生内存（且 ZGC 在任务管理器存在统计盲区）
+### Problem
+从 ZGC 切换到 G1GC 后，尽管 Java 堆仅使用 28–36 MB，Windows 任务管理器显示的「内存」（`Working Set - Private`）却从 ~220 MB 涨至 ~290 MB（带终端子进程显示 322 MB）。
+### Root Cause
+1. `NativeMemoryTracking=summary` 实测暴露：在 32 逻辑线程桌面上，G1GC 默认按服务器规格拉起 `ParallelGCThreads=23`、`G1ConcRefinementThreads=23`、`ConcGCThreads=6`、`CICompilerCount=15`，仅 G1GC 线程任务窃取队列与位图就 `malloc` 占用 `82,168 KB`（80.2 MB）私有内存。
+2. Windows 下 ZGC 使用 `CreateFileMapping`（`Mapped` 共享节）分配 Java 堆，任务管理器的 `Private Working Set` 完全漏算 ZGC 堆（ZGC 看似 230 MB，实测 `Total Working Set` 高达 413 MB）；而 G1GC 使用 `VirtualAlloc(MEM_PRIVATE)` 全额计入任务管理器。
+### Solution
+按桌面端规格配置 `-Xms24m -Xmx384m -XX:ParallelGCThreads=2 -XX:ConcGCThreads=1 -XX:G1ConcRefinementThreads=2 -XX:CICompilerCount=3 -XX:ReservedCodeCacheSize=96m`，保留默认并发定期回收（避免 `-XX:-G1PeriodicGCInvokesConcurrent` 引入周期性 STW 掉帧）。实测 GC 元数据立减 ~43 MB，任务管理器私有工作集回落至 ~225 MB，真实总物理内存降至 ~294 MB（比 ZGC 省 ~120 MB）。
+### Prevention
+桌面客户端使用 G1GC 时必须显式限制 `ParallelGCThreads` / `ConcGCThreads` / `G1ConcRefinementThreads` / `CICompilerCount` 与 `-Xms`，切勿依赖面向高核数服务器的默认线程启发式；评估内存时同时核对 NMT、`Private Working Set` 与 `Total Working Set`。
 ### Problem
 1. Compose Desktop 应用在 `--aot-train` 模式下仅调用 `exitApplication()` 后进程并未立即退出，导致 `generateReleaseAotCache` 任务挂起超时。
 2. Windows `IFileOpenDialog`（`COINIT_APARTMENTTHREADED`）若运行在虚拟线程上，跨阻塞点切换载体 OS 线程会破坏 COM STA 线程亲和性。
