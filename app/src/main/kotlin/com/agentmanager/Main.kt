@@ -522,6 +522,13 @@ fun main(args: Array<String>) {
                                     controller = titleBarController,
                                     appVersion = AppPaths.APP_VERSION,
                                     onOpenAbout = { showAboutDialog = true },
+                                    onDoubleClickTitleBar = {
+                                        windowState.placement = if (windowState.placement == WindowPlacement.Maximized) {
+                                            WindowPlacement.Floating
+                                        } else {
+                                            WindowPlacement.Maximized
+                                        }
+                                    },
                                     hideBrandForSplash = splashReveal.hideSidebarBrand,
                                     onBrandIconPositioned = { pos ->
                                         targetBrandIconPosPx = pos

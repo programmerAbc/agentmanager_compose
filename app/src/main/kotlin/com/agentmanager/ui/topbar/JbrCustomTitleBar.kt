@@ -1,8 +1,10 @@
 package com.agentmanager.ui.topbar
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -105,11 +107,13 @@ class JbrTitleBarController private constructor(
  * - 其余空白区域全部通过 `forceHitTest(false)` 交给 Windows 原生标题栏，支持拖拽移动、双击最大化与 Aero Snap；
  * - 不重复展示项目名（项目信息已由下方工具栏完整展示）。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CustomTitleBarStrip(
     controller: JbrTitleBarController,
     appVersion: String,
     onOpenAbout: () -> Unit,
+    onDoubleClickTitleBar: () -> Unit = {},
     hideBrandForSplash: Boolean = false,
     onBrandIconPositioned: (Offset) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -137,8 +141,13 @@ fun CustomTitleBarStrip(
                 awaitPointerEventScope {
                     while (true) {
                         val ev = awaitPointerEvent(PointerEventPass.Initial)
-                        if (ev.type == PointerEventType.Move || ev.type == PointerEventType.Enter) {
-                            controller.forceHitTest(false)
+                        when (ev.type) {
+                            PointerEventType.Move,
+                            PointerEventType.Enter,
+                            PointerEventType.Press,
+                            PointerEventType.Release,
+                            -> controller.forceHitTest(false)
+                            else -> Unit
                         }
                     }
                 }
@@ -214,6 +223,17 @@ fun CustomTitleBarStrip(
             }
         }
 
-        Spacer(Modifier.weight(1f))
+        // 空白拖拽区（同时挂 Compose 双击兜底，确保双击标题栏 100% 切换最大化/还原）
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(controller.heightDp)
+                .combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                    onDoubleClick = onDoubleClickTitleBar,
+                ),
+        )
     }
 }

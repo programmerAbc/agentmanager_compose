@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.agentmanager"
-version = "2.0.9"
+version = "2.0.10"
 
 kotlin {
     jvmToolchain(25)
@@ -43,9 +43,13 @@ compose.desktop {
         jvmArgs(
             "-XX:+UseG1GC",
             "-XX:+UseCompactObjectHeaders",
+            "-Xms32m",
             "-Xmx512m",
+            "-XX:MinHeapFreeRatio=15",
+            "-XX:MaxHeapFreeRatio=30",
             "-XX:MaxGCPauseMillis=10",
             "-XX:G1PeriodicGCInterval=15000",
+            "-XX:G1PeriodicGCSystemLoadThreshold=0",
             "--enable-native-access=ALL-UNNAMED",
         )
 
@@ -58,7 +62,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "AgentManagerCompose"
-            packageVersion = "2.0.9"
+            packageVersion = "2.0.10"
             vendor = "AgentManager"
             description = "AgentManager Compose — Windows Project Terminal & AI Agent Manager"
             modules("java.desktop", "java.datatransfer", "java.logging", "java.sql", "jdk.httpserver")
