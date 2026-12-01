@@ -8,10 +8,10 @@ plugins {
 }
 
 group = "com.agentmanager"
-version = "2.0.7"
+version = "2.0.8"
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 }
 
 dependencies {
@@ -23,6 +23,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.sqlite.jdbc)
+    implementation(libs.jbr.api)
 
     testImplementation(kotlin("test"))
     testImplementation(libs.junit.jupiter)
@@ -31,22 +32,25 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
 
 compose.desktop {
     application {
         mainClass = "com.agentmanager.MainKt"
+        javaHome = "D:/develop/jdk/jbrsdk-25.0.5.1-windows-x64-b635.102"
 
         jvmArgs(
-            "-XX:+UseZGC",
-            "-XX:+ZGenerational",
+            "-XX:+UseG1GC",
+            "-XX:+UseCompactObjectHeaders",
             "-Xmx512m",
-            "-XX:SoftMaxHeapSize=160m",
-            "-XX:ZUncommitDelay=15",
+            "-XX:MaxGCPauseMillis=10",
+            "-XX:G1PeriodicGCInterval=15000",
+            "--enable-native-access=ALL-UNNAMED",
         )
 
         buildTypes.release.proguard {
-            version.set("7.6.1")
+            version.set("7.10.0")
             obfuscate.set(false)
             configurationFiles.from(rootProject.file("proguard-rules.pro"))
         }
@@ -54,7 +58,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "AgentManagerCompose"
-            packageVersion = "2.0.7"
+            packageVersion = "2.0.8"
             vendor = "AgentManager"
             description = "AgentManager Compose — Windows Project Terminal & AI Agent Manager"
             modules("java.desktop", "java.datatransfer", "java.logging", "java.sql", "jdk.httpserver")

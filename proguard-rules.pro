@@ -5,14 +5,16 @@
 -dontwarn org.jetbrains.skia.**
 -dontwarn org.jetbrains.skiko.**
 -dontwarn org.sqlite.**
+-dontwarn com.jetbrains.**
+-dontwarn java.lang.invoke.MethodHandle
 
-# WinTerm JNI native methods and C callbacks
--keepclasseswithmembernames,includedescriptorclasses class * {
-    native <methods>;
-}
--keep class com.winterm.core.ghostty.GhosttyTerminalEngine {
-    public void onNativeResponse(byte[]);
-    public void onNativeTitleChanged(byte[]);
+# JBR API (WindowDecorations / CustomTitleBar)
+-keep class com.jetbrains.** { *; }
+
+# WinTerm FFM upcall methods (looked up by name via MethodHandles.lookup().findStatic)
+-keep class com.winterm.core.ghostty.GhosttyNative {
+    private static void onWritePtyUpcall(...);
+    private static void onTitleChangedUpcall(...);
 }
 -keep class com.winterm.nativebridge.** { *; }
 

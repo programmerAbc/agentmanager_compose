@@ -30,9 +30,9 @@ class HookServer(
     private var server: HttpServer? = null
     private var port: Int = 0
     private val token: String = generateToken()
-    private val executor = Executors.newCachedThreadPool { r ->
-        Thread(r, "agentmanager-hook-http").apply { isDaemon = true }
-    }
+    private val executor = Executors.newThreadPerTaskExecutor(
+        Thread.ofVirtual().name("agentmanager-hook-http-", 0).factory(),
+    )
 
     val isReady: Boolean get() = server != null
 

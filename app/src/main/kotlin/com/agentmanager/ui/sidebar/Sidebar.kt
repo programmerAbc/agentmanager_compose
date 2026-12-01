@@ -148,6 +148,7 @@ fun Sidebar(
     onRemoveProject: (Project) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
+    showBrandHeader: Boolean = true,
     hideBrandForSplash: Boolean = false,
     onBrandIconPositioned: (Offset) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -207,77 +208,79 @@ fun Sidebar(
                 .fillMaxHeight()
                 .padding(horizontal = 12.dp, vertical = 12.dp),
         ) {
-            // 0. 品牌头部（点击弹出关于，悬停弹簧微转）
-            val logoHover = remember { MutableInteractionSource() }
-            val isLogoHovered by logoHover.collectIsHoveredAsState()
-            val logoRotation by animateFloatAsState(
-                targetValue = if (isLogoHovered) 16f else 0f,
-                animationSpec = ExpressiveMotion.spatialSpring(),
-                label = "sidebar-logo-rot",
-            )
-            val logoScale by animateFloatAsState(
-                targetValue = if (isLogoHovered) 1.08f else 1f,
-                animationSpec = ExpressiveMotion.spatialSpring(),
-                label = "sidebar-logo-scale",
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .hoverable(logoHover)
-                    .clickable(onClick = onOpenAbout)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(30.dp)
-                        .onGloballyPositioned { coords ->
-                            onBrandIconPositioned(coords.positionInWindow())
-                        }
-                        .alpha(if (hideBrandForSplash) 0f else 1f)
-                        .graphicsLayer {
-                            rotationZ = logoRotation
-                            scaleX = logoScale
-                            scaleY = logoScale
-                        }
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Terminal,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Text(
-                    text = "AgentManager",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .weight(1f)
-                        .alpha(if (hideBrandForSplash) 0f else 1f),
+            // 0. 品牌头部（启用 JBR 自定义标题栏时已归入顶部标题栏，此处隐藏避免重复）
+            if (showBrandHeader) {
+                val logoHover = remember { MutableInteractionSource() }
+                val isLogoHovered by logoHover.collectIsHoveredAsState()
+                val logoRotation by animateFloatAsState(
+                    targetValue = if (isLogoHovered) 16f else 0f,
+                    animationSpec = ExpressiveMotion.spatialSpring(),
+                    label = "sidebar-logo-rot",
                 )
-                Box(
+                val logoScale by animateFloatAsState(
+                    targetValue = if (isLogoHovered) 1.08f else 1f,
+                    animationSpec = ExpressiveMotion.spatialSpring(),
+                    label = "sidebar-logo-scale",
+                )
+                Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f))
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .hoverable(logoHover)
+                        .clickable(onClick = onOpenAbout)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .onGloballyPositioned { coords ->
+                                onBrandIconPositioned(coords.positionInWindow())
+                            }
+                            .alpha(if (hideBrandForSplash) 0f else 1f)
+                            .graphicsLayer {
+                                rotationZ = logoRotation
+                                scaleX = logoScale
+                                scaleY = logoScale
+                            }
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Terminal,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                     Text(
-                        text = "v${AppPaths.APP_VERSION}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
+                        text = "AgentManager",
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .weight(1f)
+                            .alpha(if (hideBrandForSplash) 0f else 1f),
                     )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "v${AppPaths.APP_VERSION}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
                 }
-            }
 
-            Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(10.dp))
+            }
 
             // 1. MD3 Expressive 扩展 FAB：添加项目（按压圆角形变 + 回弹）
             ExpressivePillButton(

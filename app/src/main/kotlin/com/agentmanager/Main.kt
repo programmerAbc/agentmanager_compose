@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -79,6 +80,7 @@ import com.agentmanager.model.Project
 import com.agentmanager.model.ThemeMode
 import com.agentmanager.model.WindowState
 import com.agentmanager.service.AgentStatusTracker
+import com.agentmanager.service.AotCacheManager
 import com.agentmanager.service.GitRepositoryMonitor
 import com.agentmanager.service.HookServer
 import com.agentmanager.service.LinkOpener
@@ -103,6 +105,8 @@ import com.agentmanager.ui.theme.GlassContainer
 import com.agentmanager.ui.theme.LocalRevealPointer
 import com.agentmanager.ui.theme.RevealPointerState
 import com.agentmanager.ui.theme.createAppIconPainter
+import com.agentmanager.ui.topbar.CustomTitleBarStrip
+import com.agentmanager.ui.topbar.JbrTitleBarController
 import com.agentmanager.ui.topbar.TopBar
 import com.winterm.nativebridge.Win32DialogNative
 import kotlinx.coroutines.CompletableDeferred
@@ -120,7 +124,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.SwingUtilities
 import kotlin.math.roundToInt
 
-fun main() {
+fun main(args: Array<String>) {
+    val aotTrainingMode = "--aot-train" in args
     val appPaths = AppPaths()
     appPaths.ensureDirectories()
     val settingsStore = SettingsStore(appPaths.settingsFile)
@@ -129,12 +134,12 @@ fun main() {
     application {
         val savedWin = initialSettings.window
         val windowState = rememberWindowState(
-            placement = if (savedWin?.maximized == true) WindowPlacement.Maximized else WindowPlacement.Floating,
-            size = DpSize((savedWin?.width ?: 1380).dp, (savedWin?.height ?: 880).dp),
-            position = if (savedWin?.x != null && savedWin.y != null) {
-                WindowPosition(savedWin.x.dp, savedWin.y.dp)
-            } else {
-                WindowPosition.Aligned(Alignment.Center)
+            placement = if (!aotTrainingMode && savedWin?.maximized == true) WindowPlacement.Maximized else WindowPlacement.Floating,
+            size = if (aotTrainingMode) DpSize(400.dp, 300.dp) else DpSize((savedWin?.width ?: 1380).dp, (savedWin?.height ?: 880).dp),
+            position = when {
+                aotTrainingMode -> WindowPosition((-32000).dp, (-32000).dp)
+                savedWin?.x != null && savedWin.y != null -> WindowPosition(savedWin.x.dp, savedWin.y.dp)
+                else -> WindowPosition.Aligned(Alignment.Center)
             },
         )
         var settings by remember { mutableStateOf(initialSettings) }
@@ -282,18 +287,50 @@ fun main() {
             }
         }
 
+        // Project Leyden AOT 缓存训练模式：完成真实首帧渲染与后台初始化后自动优雅退出（不改动用户窗口配置）
+        if (aotTrainingMode) {
+            LaunchedEffect(Unit) {
+                runCatching { backendReady.await() }
+                delay(1200L)
+                runCatching { activeWindowRef?.isVisible = false }
+                val storeToClose = projectStore
+                withContext(Dispatchers.IO) {
+                    runCatching { gitMonitor.close() }
+                    runCatching { terminalManager.close() }
+                    runCatching { hookServer.close() }
+                    runCatching { storeToClose?.close() }
+                }
+                exitApplication()
+                kotlin.system.exitProcess(0)
+            }
+        } else {
+            LaunchedEffect(Unit) {
+                AotCacheManager.ensureAotCacheAsync()
+            }
+        }
+
         Window(
             onCloseRequest = ::requestExit,
             state = windowState,
             title = AppPaths.APP_NAME,
             icon = appIcon,
-            undecorated = false,
+            undecorated = aotTrainingMode,
+            focusable = !aotTrainingMode,
         ) {
             val hostWindow = this.window
             activeWindowRef = hostWindow
 
-            // 将 Windows 11 原生标题栏背景色、标题文字色、窗口边框色同步为主题色
-            LaunchedEffect(themeBundle.mode, themeBundle.windowCanvasBackground, themeBundle.colorScheme.onSurface, themeBundle.dwmBorderRgb) {
+            // 接入 JBR 25 原生自定义标题栏（支持 Win11 圆角/阴影/Aero Snap/Snap Layouts）
+            val titleBarController = remember(hostWindow) {
+                JbrTitleBarController.attach(
+                    frame = hostWindow,
+                    darkControls = themeBundle.mode != ThemeMode.LIGHT,
+                )
+            }
+
+            // 同步原生窗口控制按钮明暗与 Windows 11 DWM 边框/标题栏主题色
+            LaunchedEffect(titleBarController, themeBundle.mode, themeBundle.windowCanvasBackground, themeBundle.colorScheme.onSurface, themeBundle.dwmBorderRgb) {
+                titleBarController.setDarkControls(themeBundle.mode != ThemeMode.LIGHT)
                 delay(40L)
                 Win32DialogNative.applyTitleBarTheme(
                     windowTitle = AppPaths.APP_NAME,
@@ -479,7 +516,20 @@ fun main() {
                     Box(modifier = workspaceModifier) {
                         AmbientMeshBackground(bundle = themeBundle, aurora = settings.auroraConfig)
 
-                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            if (titleBarController.supported) {
+                                CustomTitleBarStrip(
+                                    controller = titleBarController,
+                                    appVersion = AppPaths.APP_VERSION,
+                                    onOpenAbout = { showAboutDialog = true },
+                                    hideBrandForSplash = splashReveal.hideSidebarBrand,
+                                    onBrandIconPositioned = { pos ->
+                                        targetBrandIconPosPx = pos
+                                    },
+                                )
+                            }
+
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
                                 val isNarrowWindow = maxWidth <= 1160.dp
                                 val gitPanelOpen = settings.gitPanelExpanded ?: !isNarrowWindow
 
@@ -558,6 +608,7 @@ fun main() {
                                         onRemoveProject = { proj -> removingProject = proj },
                                         onOpenSettings = { showSettingsDialog = true },
                                         onOpenAbout = { showAboutDialog = true },
+                                        showBrandHeader = !titleBarController.supported,
                                         hideBrandForSplash = splashReveal.hideSidebarBrand,
                                         onBrandIconPositioned = { pos -> targetBrandIconPosPx = pos },
                                         modifier = Modifier.layout { measurable, constraints ->
@@ -745,6 +796,7 @@ fun main() {
                                     }
                                 }
                             }
+                        }
                     }
 
                     // 2. 右下角毛玻璃 Toast 提示（弹簧滑入）

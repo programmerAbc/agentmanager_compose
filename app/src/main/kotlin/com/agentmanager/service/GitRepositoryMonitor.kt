@@ -6,12 +6,17 @@ import com.agentmanager.model.GitSnapshot
 import com.agentmanager.model.RepoBranchState
 import com.agentmanager.model.RepositoryBranch
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.Closeable
 import java.nio.charset.StandardCharsets
 import java.nio.file.FileSystems
@@ -22,6 +27,7 @@ import java.nio.file.Paths
 import java.nio.file.StandardWatchEventKinds
 import java.nio.file.WatchKey
 import java.nio.file.WatchService
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -42,7 +48,11 @@ class GitRepositoryMonitor(
     private val onSnapshot: (GitSnapshot) -> Unit,
 ) : Closeable {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val virtualExecutor = Executors.newThreadPerTaskExecutor(
+        Thread.ofVirtual().name("agentmanager-git-", 0).factory(),
+    )
+    private val scope = CoroutineScope(SupervisorJob() + virtualExecutor.asCoroutineDispatcher())
+    private val gitConcurrencyLimit = Semaphore(16)
     private val revisionCounter = AtomicLong(0)
     private val generationCounter = AtomicLong(0)
 
@@ -112,12 +122,12 @@ class GitRepositoryMonitor(
             var lastDiscoveryMs = 0L
             var watchOk = false
 
-            fun doFullScan(monitorState: GitMonitorState) {
+            suspend fun doFullScan(monitorState: GitMonitorState) {
                 if (generationCounter.get() != gen) return
                 val scanResult = discoverLevel1Repos(rootPath, gitExe)
                 lastKnownRepos = scanResult.repos
                 lastDiscoveryMs = System.currentTimeMillis()
-                val branches = scanResult.repos.map { readRepoStatus(it, gitExe) }
+                val branches = readAllRepoStatuses(scanResult.repos, gitExe)
                 if (generationCounter.get() != gen) return
                 val scanState = if (scanResult.skippedPaths.isNotEmpty()) GitScanState.PARTIAL else GitScanState.READY
                 emitSnapshot(
@@ -134,10 +144,10 @@ class GitRepositoryMonitor(
                 )
             }
 
-            fun doQuickRefresh(monitorState: GitMonitorState) {
+            suspend fun doQuickRefresh(monitorState: GitMonitorState) {
                 if (generationCounter.get() != gen) return
                 val repos = lastKnownRepos
-                val branches = repos.map { readRepoStatus(it, gitExe) }
+                val branches = readAllRepoStatuses(repos, gitExe)
                 if (generationCounter.get() != gen) return
                 emitSnapshot(
                     GitSnapshot(
@@ -233,7 +243,7 @@ class GitRepositoryMonitor(
             registerDir(repo.gitDir, isDiscovery = false)
         }
 
-        watcherThread = Thread({
+        watcherThread = Thread.ofVirtual().name("agentmanager-git-watch-$gen").start {
             var lastNotifyMs = 0L
             try {
                 while (generationCounter.get() == gen) {
@@ -258,11 +268,26 @@ class GitRepositoryMonitor(
             } catch (_: Exception) {
                 // watch service closed
             }
-        }, "agentmanager-git-watch-$gen").apply {
-            isDaemon = true
-            start()
         }
         return true
+    }
+
+    private suspend fun readAllRepoStatuses(
+        repos: List<DiscoveredRepo>,
+        gitExe: String,
+    ): List<RepositoryBranch> {
+        if (repos.size <= 1) {
+            return repos.map { readRepoStatus(it, gitExe) }
+        }
+        return coroutineScope {
+            repos.map { repo ->
+                async {
+                    gitConcurrencyLimit.withPermit {
+                        readRepoStatus(repo, gitExe)
+                    }
+                }
+            }.awaitAll()
+        }
     }
 
     private fun emitSnapshot(snapshot: GitSnapshot) {
@@ -271,6 +296,7 @@ class GitRepositoryMonitor(
 
     override fun close() {
         stopMonitoring()
+        virtualExecutor.shutdownNow()
     }
 
     private data class DiscoveryResult(
